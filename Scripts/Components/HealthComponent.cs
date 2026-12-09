@@ -1,0 +1,72 @@
+using System;
+using Godot;
+
+namespace EmberDown.Components;
+
+public partial class HealthComponent : Node
+{
+    [Signal] public delegate void HealthChangedEventHandler(int current, int max);
+    [Signal] public delegate void DamagedEventHandler(int amount, Vector2 knockback);
+    [Signal] public delegate void DiedEventHandler();
+
+    public int MaxHp { get; private set; } = 100;
+    public int CurrentHp { get; private set; } = 100;
+    public float InvincibleDuration { get; set; } = 0f;
+    public bool IsDead => CurrentHp <= 0;
+    public bool IsInvincible => _invincibleTimer > 0f;
+
+    private float _invincibleTimer;
+
+    public void Initialize(int maxHp, float invincibleDuration = 0f)
+    {
+        MaxHp = Math.Max(1, maxHp);
+        CurrentHp = MaxHp;
+        InvincibleDuration = invincibleDuration;
+        _invincibleTimer = 0f;
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_invincibleTimer > 0f)
+            _invincibleTimer = MathF.Max(0f, _invincibleTimer - (float)delta);
+    }
+
+    public bool TakeDamage(int amount, Vector2 knockback)
+    {
+        if (IsDead || IsInvincible || amount <= 0)
+            return false;
+
+        CurrentHp = Math.Max(0, CurrentHp - amount);
+        if (InvincibleDuration > 0f)
+            _invincibleTimer = InvincibleDuration;
+
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+        EmitSignal(SignalName.Damaged, amount, knockback);
+
+        if (CurrentHp <= 0)
+            EmitSignal(SignalName.Died);
+
+        return true;
+    }
+
+    public int Heal(int amount)
+    {
+        if (IsDead || amount <= 0) return 0;
+        int prev = CurrentHp;
+        CurrentHp = Math.Min(MaxHp, CurrentHp + amount);
+        int gained = CurrentHp - prev;
+        if (gained > 0)
+            EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+        return gained;
+    }
+
+    public void IncreaseMaxHp(int delta, bool healGained = true)
+    {
+        if (delta <= 0) return;
+        MaxHp += delta;
+        if (healGained && !IsDead)
+            CurrentHp = Math.Min(MaxHp, CurrentHp + delta);
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+    }
+}

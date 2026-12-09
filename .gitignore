@@ -1,0 +1,23 @@
+# Godot 4 caches
+.godot/
+*.translation
+
+# .NET / C# / IDE build outputs
+.vs/
+.vscode/
+.idea/
+bin/
+obj/
+*.user
+*.suo
+*.tmp
+*.log
+
+# Packaged game builds (distributed via GitHub Releases)
+Builds/
+
+# Local raw art/font caches & Python caches
+Tools/raw_cache/
+Tools/__pycache__/
+**/__pycache__/
+*.pyc
