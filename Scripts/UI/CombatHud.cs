@@ -20,10 +20,20 @@ public partial class CombatHud : CanvasLayer
     private TextureRect _avatarIcon;
     private ColorRect _hpTrail;
     private ColorRect _hpFill;
+    private HBoxContainer _hpPipsRow;
     private Label _hpLabel;
     private Label _stageLabel;
     private HBoxContainer _zoneDotsRow;
     private readonly List<ColorRect> _zoneDots = new();
+
+    private HBoxContainer _relicStrip;
+    private PanelContainer _relicTooltip;
+    private Label _relicTooltipTitle;
+    private Label _relicTooltipDesc;
+    private RelicRuntime _boundRelics;
+    private bool _boneShieldActive;
+    private int _lastCurrentHp = 6;
+    private int _lastMaxHp = 6;
 
     private Label _coinLabel;
 
@@ -101,8 +111,17 @@ public partial class CombatHud : CanvasLayer
         };
         dungeon.RunEnded += OnStageEnded;
 
+        _boundRelics = dungeon.Relics;
+        if (_boundRelics != null)
+        {
+            _boundRelics.RelicsChanged += RefreshRelicStrip;
+            _boundRelics.ShieldStateChanged += OnShieldStateChanged;
+            _boneShieldActive = _boundRelics.IsBoneShieldActive;
+        }
+
         OnHealthChanged(dungeon.Player.Health.CurrentHp, dungeon.Player.Health.MaxHp);
         OnProgressChanged(dungeon.Floor.CountClearedRooms(), dungeon.Floor.Rooms.Count);
+        RefreshRelicStrip();
         _trailRatio = _hpRatio;
     }
 
@@ -189,9 +208,20 @@ public partial class CombatHud : CanvasLayer
         };
         _hpFill.AddChild(hpGloss);
 
+        // 归一化小血量心格层（当 MaxHp <= 16 时以清晰分格血块直观展示每滴血！）
+        _hpPipsRow = new HBoxContainer
+        {
+            Position = Vector2.Zero,
+            Size = new Vector2(HpBarInnerWidth, HpBarInnerHeight),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _hpPipsRow.AddThemeConstantOverride("separation", 2);
+        hpInner.AddChild(_hpPipsRow);
+
         _hpLabel = new Label
         {
-            Text = "100/100",
+            Text = "6/6",
             Position = new Vector2(2, -2),
             Size = new Vector2(HpBarInnerWidth - 4, 12),
             HorizontalAlignment = HorizontalAlignment.Center
@@ -212,6 +242,43 @@ public partial class CombatHud : CanvasLayer
         _zoneDotsRow.AddThemeConstantOverride("separation", 2);
         _zoneDotsRow.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         stageRow.AddChild(_zoneDotsRow);
+
+        // 左上角下方：紧凑局内遗物与武器质变微标栏（悬停查看详情，战斗零干扰）
+        _relicStrip = new HBoxContainer
+        {
+            Position = new Vector2(8, 46),
+            Size = new Vector2(360, 18),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _relicStrip.AddThemeConstantOverride("separation", 3);
+        root.AddChild(_relicStrip);
+
+        _relicTooltip = new PanelContainer
+        {
+            Position = new Vector2(8, 67),
+            CustomMinimumSize = new Vector2(214, 42),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _relicTooltip.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelGothic(8, 6));
+        root.AddChild(_relicTooltip);
+
+        var tipCol = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        tipCol.AddThemeConstantOverride("separation", 2);
+        _relicTooltip.AddChild(tipCol);
+
+        _relicTooltipTitle = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleLabel(_relicTooltipTitle, 10, GothicUiTheme.TextGold, 2);
+        tipCol.AddChild(_relicTooltipTitle);
+
+        _relicTooltipDesc = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(198, 0),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        GothicUiTheme.StyleLabel(_relicTooltipDesc, 9, GothicUiTheme.TextPrimary, 1);
+        tipCol.AddChild(_relicTooltipDesc);
 
         // ==================== 右上角：紧凑金币与返回 ====================
         var topRight = new HBoxContainer
@@ -417,9 +484,129 @@ public partial class CombatHud : CanvasLayer
 
     private void OnHealthChanged(int current, int max)
     {
+        _lastCurrentHp = current;
+        _lastMaxHp = max;
         _hpRatio = max > 0 ? Mathf.Clamp((float)current / max, 0f, 1f) : 0f;
         _hpFill.Size = new Vector2(HpBarInnerWidth * _hpRatio, HpBarInnerHeight);
-        _hpLabel.Text = $"{current}/{max}";
+
+        bool usePips = max > 0 && max <= 16;
+        _hpPipsRow.Visible = usePips;
+        _hpFill.Visible = !usePips;
+        _hpTrail.Visible = !usePips;
+
+        if (usePips)
+        {
+            RebuildHealthPips(current, max);
+            _hpLabel.Text = _boneShieldActive ? $"{current}/{max} +盾" : $"{current}/{max}";
+        }
+        else
+        {
+            _hpLabel.Text = $"{current}/{max}";
+        }
+    }
+
+    private void OnShieldStateChanged(bool active)
+    {
+        _boneShieldActive = active;
+        OnHealthChanged(_lastCurrentHp, _lastMaxHp);
+    }
+
+    private void RebuildHealthPips(int current, int max)
+    {
+        foreach (Node c in _hpPipsRow.GetChildren())
+            c.QueueFree();
+
+        int totalSlots = max + (_boneShieldActive ? 1 : 0);
+        for (int i = 0; i < max; i++)
+        {
+            bool filled = i < current;
+            var pip = new ColorRect
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(totalSlots > 10 ? 5f : 8f, HpBarInnerHeight),
+                Color = filled ? new Color("#e03445") : new Color("#2b1f33"),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            _hpPipsRow.AddChild(pip);
+        }
+
+        if (_boneShieldActive)
+        {
+            var shieldPip = new ColorRect
+            {
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                CustomMinimumSize = new Vector2(8f, HpBarInnerHeight),
+                Color = new Color("#eef4ff"),
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            _hpPipsRow.AddChild(shieldPip);
+        }
+    }
+
+    private void RefreshRelicStrip()
+    {
+        if (_relicStrip == null || _boundRelics == null) return;
+        foreach (Node c in _relicStrip.GetChildren())
+            c.QueueFree();
+        _relicTooltip.Visible = false;
+
+        foreach (var id in _boundRelics.OwnedRelicIds)
+        {
+            var r = RelicCatalog.GetRelic(id);
+            if (r == null) continue;
+            AddStripBadge(r.Glyph, r.AccentColor, $"【{r.DisplayName}】({r.CategoryLabel})", r.Description);
+        }
+
+        foreach (var kv in _boundRelics.WeaponMods)
+        {
+            var mod = RelicCatalog.GetWeaponMod(kv.Value);
+            if (mod == null) continue;
+            AddStripBadge("改", mod.AccentColor, $"武器质变 · {mod.DisplayName}", mod.Description);
+        }
+    }
+
+    private void AddStripBadge(string glyph, Color accent, string tipTitle, string tipDesc)
+    {
+        var box = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(18, 18),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(accent.R * 0.28f, accent.G * 0.25f, accent.B * 0.32f, 0.92f),
+            BorderColor = accent,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 2,
+            CornerRadiusTopRight = 2,
+            CornerRadiusBottomLeft = 2,
+            CornerRadiusBottomRight = 2
+        };
+        box.AddThemeStyleboxOverride("panel", style);
+
+        var lbl = new Label
+        {
+            Text = glyph,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        GothicUiTheme.StyleLabel(lbl, 9, Colors.White, 1);
+        box.AddChild(lbl);
+
+        box.MouseEntered += () =>
+        {
+            _relicTooltipTitle.Text = tipTitle;
+            _relicTooltipTitle.AddThemeColorOverride("font_color", accent);
+            _relicTooltipDesc.Text = tipDesc;
+            _relicTooltip.Visible = true;
+        };
+        box.MouseExited += () => _relicTooltip.Visible = false;
+
+        _relicStrip.AddChild(box);
     }
 
     private void OnCoinsChanged(int stageCoins)
@@ -475,9 +662,12 @@ public partial class CombatHud : CanvasLayer
         _resultTitle.AddThemeColorOverride("font_color", victory ? GothicUiTheme.TextGold : GothicUiTheme.TextCrimson);
 
         int totalGain = stageCoins + clearBonus;
+        string buildLine = _boundRelics != null
+            ? $"\n本局构筑：遗物 {_boundRelics.OwnedRelicIds.Count} 件   ·   武器质变 {_boundRelics.WeaponMods.Count} 项"
+            : "";
         _resultDetail.Text = victory
-            ? $"拾取金币：{stageCoins} G   ·   通关赏金：+{clearBonus} G\n总计获得：+{totalGain} G"
-            : $"本场拾取：{stageCoins} G\n整理装备，再度启程。";
+            ? $"拾取金币：{stageCoins} G   ·   通关赏金：+{clearBonus} G\n总计获得：+{totalGain} G{buildLine}"
+            : $"本场拾取：{stageCoins} G{buildLine}\n整理装备，再度启程。";
 
         _nextStageBtn.Visible = !_isDungeonMode && victory && _stageNumber < GameCatalog.Stages.Count;
     }

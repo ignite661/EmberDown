@@ -19,11 +19,14 @@ public partial class EnemyController : CharacterBody2D
     public float HitRadiusX => Data != null && Data.IsBoss ? 28f : 16f;
 
     public Node2D CombatRoot { get; set; }
+    public AttackTokenPool TokenPool { get; set; }
     public Action<int> OnCoinPickedCallback { get; set; }
     public float MinWalkX { get; set; } = 24f;
     public float MaxWalkX { get; set; } = 1600f;
     public float MinWalkY { get; set; } = 156f;
     public float MaxWalkY { get; set; } = 328f;
+    public bool IsEliteVariant { get; private set; }
+    public float CoinDropMultiplier { get; set; } = 1f;
 
     private static SpriteFrames _meleeCritFrames;
     private static bool _meleeCritFramesLoaded;
@@ -57,12 +60,23 @@ public partial class EnemyController : CharacterBody2D
     private Vector2 _knockbackVel;
     private Vector2 _squashScale = Vector2.One;
 
-    // 精英冲锋 / 冥犬扑击状态
+    // 精英冲锋 / 冥犬扑击 / 令牌前摇与包抄游走状态
     private float _chargeCooldown = 3.2f;
     private float _chargeTelegraphTimer;
     private float _chargeActiveTimer;
     private Vector2 _chargeDir;
     private float _pounceArcProgress;
+
+    private float _meleeWindupTimer;
+    private float _rangedWindupTimer;
+    private float _rangedAimDir = -1f;
+    private float _flankSide = 1f;
+    private float _flankYOffset;
+    private float _flankPhase;
+    private float _tokenRetryTimer;
+    private bool _bossPhaseTwo;
+    private bool _bossPressureClaimed;
+    private Color _baseTint = Colors.White;
 
     public void Initialize(
         EnemyData data,
@@ -79,8 +93,8 @@ public partial class EnemyController : CharacterBody2D
         MaxWalkX = maxX;
         OnCoinPickedCallback = onCoinPicked;
 
-        int maxHp = Math.Max(10, Mathf.RoundToInt(data.BaseMaxHp * hpMult));
-        _scaledDamage = Math.Max(4, Mathf.RoundToInt(data.BaseDamage * dmgMult));
+        int maxHp = Math.Max(1, Mathf.RoundToInt(data.BaseMaxHp * hpMult));
+        _scaledDamage = Math.Max(1, Mathf.RoundToInt(data.BaseDamage * dmgMult));
 
         AddToGroup("enemies");
         CollisionLayer = 4; // EnemyBody
@@ -94,6 +108,58 @@ public partial class EnemyController : CharacterBody2D
 
         BuildVisuals();
         _attackCooldown = (float)GD.RandRange(0.4, 0.9);
+        _flankSide = GD.Randf() < 0.5f ? -1f : 1f;
+        _flankYOffset = (float)GD.RandRange(-44.0, 44.0);
+        _flankPhase = (float)GD.RandRange(0.0, Math.Tau);
+        _chargeCooldown = Data.IsBoss ? 2.6f : (float)GD.RandRange(1.4, 2.4);
+    }
+
+    public override void _ExitTree()
+    {
+        ReleaseOwnedTokens();
+    }
+
+    /// <summary>
+    /// 升级为精英房猩红狂化变体：体型微增、猩红烈焰气场与丰厚金币回报。
+    /// </summary>
+    public void PromoteToEliteVariant()
+    {
+        if (Data == null || Data.IsBoss || IsEliteVariant) return;
+        IsEliteVariant = true;
+        CoinDropMultiplier = 1.75f;
+        _baseVisualScale *= 1.16f;
+        _baseTint = new Color(1.18f, 0.80f, 0.84f, 1f);
+        if (_bodySprite != null)
+        {
+            _bodySprite.Scale = new Vector2(_baseVisualScale, _baseVisualScale);
+            _bodySprite.Modulate = _baseTint;
+        }
+        if (_hpBg != null)
+        {
+            _hpBg.Visible = true;
+            _hpFill.Color = new Color("#ff4d6d");
+        }
+    }
+
+    /// <summary>
+    /// 血月潮汐倒计时归零瞬间：强制余烬魂爆化灰清场（不重复触发高额掉落，保留爽快清屏演出）。
+    /// </summary>
+    public void ForceVanishInEmbers()
+    {
+        if (IsDead) return;
+        ReleaseOwnedTokens();
+        SpawnDeathBurst();
+        QueueFree();
+    }
+
+    private void ReleaseOwnedTokens()
+    {
+        TokenPool?.ReleaseAll(GetInstanceId());
+        if (_bossPressureClaimed)
+        {
+            _bossPressureClaimed = false;
+            TokenPool?.SetBossPressure(false);
+        }
     }
 
     private void BuildVisuals()
@@ -226,8 +292,10 @@ public partial class EnemyController : CharacterBody2D
         if (_hurtFlashTimer > 0f)
         {
             _hurtFlashTimer -= dt;
-            if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = Colors.White;
+            if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
         }
+        if (_tokenRetryTimer > 0f)
+            _tokenRetryTimer = MathF.Max(0f, _tokenRetryTimer - dt);
 
         if (_squashScale.DistanceSquaredTo(Vector2.One) > 0.0005f)
         {
@@ -322,46 +390,151 @@ public partial class EnemyController : CharacterBody2D
         }
     }
 
+    private Color GetIdleTint()
+    {
+        if (_bossPhaseTwo)
+            return new Color(1.24f, 0.88f, 0.82f, 1f);
+        return _baseTint;
+    }
+
+    private bool TryAcquireAttackToken(AttackTokenKind kind, float leaseSeconds)
+    {
+        if (TokenPool == null) return true;
+        return TokenPool.TryAcquire(GetInstanceId(), kind, leaseSeconds);
+    }
+
+    private Vector2 ComputeFlankOrbitVelocity(PlayerController player, float dt, float desiredDistX, float speedScale)
+    {
+        _flankPhase += dt * 1.9f;
+        // 若同侧较远则按自身分配的侧翼占点，避免所有无令牌小怪叠成一条直线
+        float targetX = player.GlobalPosition.X + _flankSide * desiredDistX;
+        if (targetX < MinWalkX + 24f || targetX > MaxWalkX - 24f)
+            targetX = player.GlobalPosition.X - _flankSide * desiredDistX;
+
+        float bobY = MathF.Sin(_flankPhase) * 26f;
+        float targetY = Mathf.Clamp(player.GlobalPosition.Y + _flankYOffset + bobY, MinWalkY + 10f, MaxWalkY - 10f);
+        Vector2 toAnchor = new Vector2(targetX - GlobalPosition.X, targetY - GlobalPosition.Y);
+        if (toAnchor.LengthSquared() < 64f)
+            return new Vector2(0f, MathF.Cos(_flankPhase) * Data.MoveSpeed * 0.25f);
+
+        Vector2 dir = toAnchor.Normalized();
+        return new Vector2(dir.X * Data.MoveSpeed * speedScale, dir.Y * Data.MoveSpeed * speedScale * 0.82f);
+    }
+
     private Vector2 ComputeMeleeAi(PlayerController player, float dt)
     {
         Vector2 diff = player.GlobalPosition - GlobalPosition;
         _bodySprite.FlipH = diff.X < 0f;
 
-        if (MathF.Abs(diff.X) <= Data.AttackRange && MathF.Abs(diff.Y) <= 16f)
+        // 1. 正在执行利爪抬手前摇（0.22s 清晰预警，给玩家快刀反打或翻滚空间！）
+        if (_meleeWindupTimer > 0f)
         {
-            if (_attackCooldown <= 0f)
+            _meleeWindupTimer -= dt;
+            if (_hurtFlashTimer <= 0f)
+                _bodySprite.Modulate = new Color(1.48f, 0.96f, 0.88f, 1f);
+            _squashScale = new Vector2(1.12f, 0.88f);
+            _bodySprite.Scale = new Vector2(_baseVisualScale * _squashScale.X, _baseVisualScale * _squashScale.Y);
+
+            if (_meleeWindupTimer <= 0f)
             {
+                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
                 _attackCooldown = Data.AttackCooldown;
-                Vector2 kb = new Vector2(MathF.Sign(diff.X), 0f) * 110f;
-                player.ReceiveHit(_scaledDamage, kb);
+                if (MathF.Abs(diff.X) <= Data.AttackRange + 14f && MathF.Abs(diff.Y) <= 22f)
+                {
+                    Vector2 kb = new Vector2(diff.X >= 0f ? 1f : -1f, 0f) * 110f;
+                    player.ReceiveHit(_scaledDamage, kb);
+                }
+                TokenPool?.Release(GetInstanceId(), AttackTokenKind.Melee);
             }
             return Vector2.Zero;
         }
 
+        // 2. Boss 本体豁免普通近战令牌，小怪则须抢占 Melee 令牌才可贴身发起进攻
+        bool hasSlot = Data.IsBoss || TokenPool == null || TokenPool.HasToken(GetInstanceId(), AttackTokenKind.Melee);
+        float absX = MathF.Abs(diff.X);
+        float absY = MathF.Abs(diff.Y);
+
+        if (!hasSlot && _attackCooldown <= 0f && _tokenRetryTimer <= 0f && absX <= 155f)
+        {
+            hasSlot = TryAcquireAttackToken(AttackTokenKind.Melee, 1.35f);
+            if (!hasSlot)
+                _tokenRetryTimer = 0.22f;
+        }
+
+        if (!hasSlot)
+        {
+            // 未抢到近战令牌：在中近距离两侧游走包抄待命，绝不站桩发呆！
+            return ComputeFlankOrbitVelocity(player, dt, desiredDistX: 92f, speedScale: 0.78f);
+        }
+
+        if (absX <= Data.AttackRange && absY <= 16f)
+        {
+            if (_attackCooldown <= 0f)
+            {
+                _meleeWindupTimer = Data.IsBoss ? 0.24f : 0.21f;
+                if (!Data.IsBoss)
+                    TryAcquireAttackToken(AttackTokenKind.Melee, 0.85f);
+            }
+            return Vector2.Zero;
+        }
+
+        float moveSpeed = _bossPhaseTwo ? Data.MoveSpeed * 1.16f : Data.MoveSpeed;
         Vector2 dir = new Vector2(diff.X, diff.Y * 1.15f).Normalized();
-        return new Vector2(dir.X * Data.MoveSpeed, dir.Y * Data.MoveSpeed * 0.78f);
+        return new Vector2(dir.X * moveSpeed, dir.Y * moveSpeed * 0.78f);
     }
 
     private Vector2 ComputeRangedAi(PlayerController player, float dt)
     {
         Vector2 diff = player.GlobalPosition - GlobalPosition;
         _bodySprite.FlipH = diff.X < 0f;
+
+        // 1. 提灯蓄能开火前摇（0.28s 清晰幽紫亮灯提示，彻底杜绝无预警偷袭！）
+        if (_rangedWindupTimer > 0f)
+        {
+            _rangedWindupTimer -= dt;
+            if (_hurtFlashTimer <= 0f)
+            {
+                float pulse = 0.5f + 0.5f * MathF.Sin(_rangedWindupTimer * 32f);
+                _bodySprite.Modulate = new Color(1.30f + 0.35f * pulse, 0.92f, 1.55f + 0.35f * pulse, 1f);
+            }
+            if (_rangedWindupTimer <= 0f)
+            {
+                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
+                _attackCooldown = Data.AttackCooldown;
+                FireEnemyProjectile(_rangedAimDir);
+                TokenPool?.Release(GetInstanceId(), AttackTokenKind.Ranged);
+            }
+            return Vector2.Zero;
+        }
+
         float absX = MathF.Abs(diff.X);
         float absY = MathF.Abs(diff.Y);
 
         Vector2 move = Vector2.Zero;
-        if (absX < 105f)
-            move.X = -MathF.Sign(diff.X) * Data.MoveSpeed * 0.85f;
+        if (absX < 112f)
+            move.X = -MathF.Sign(diff.X) * Data.MoveSpeed * 0.88f;
         else if (absX > Data.AttackRange)
             move.X = MathF.Sign(diff.X) * Data.MoveSpeed;
 
-        if (absY > 12f)
-            move.Y = MathF.Sign(diff.Y) * Data.MoveSpeed * 0.72f;
-
-        if (absX <= Data.AttackRange + 20f && absY <= 18f && _attackCooldown <= 0f)
+        bool canTryShoot = absX <= Data.AttackRange + 24f && absY <= 22f && _attackCooldown <= 0f && _tokenRetryTimer <= 0f;
+        if (canTryShoot)
         {
-            _attackCooldown = Data.AttackCooldown;
-            FireEnemyProjectile(MathF.Sign(diff.X));
+            if (TryAcquireAttackToken(AttackTokenKind.Ranged, 0.90f))
+            {
+                _rangedWindupTimer = 0.28f;
+                _rangedAimDir = diff.X >= 0f ? 1f : -1f;
+                return Vector2.Zero;
+            }
+            _tokenRetryTimer = 0.28f;
+        }
+
+        // 未开火或等待远程令牌时：在理想风筝带内沿 Y 轴轻柔迂回，保持压迫感又不站死
+        if (absY > 14f && _attackCooldown <= 0.45f)
+            move.Y = MathF.Sign(diff.Y) * Data.MoveSpeed * 0.72f;
+        else
+        {
+            _flankPhase += dt * 1.6f;
+            move.Y = MathF.Sin(_flankPhase) * Data.MoveSpeed * 0.55f;
         }
 
         return move;
@@ -391,10 +564,10 @@ public partial class EnemyController : CharacterBody2D
             }
             if (_chargeTelegraphTimer <= 0f)
             {
-                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = Colors.White;
-                _chargeActiveTimer = 0.65f;
+                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
+                _chargeActiveTimer = _bossPhaseTwo ? 0.72f : 0.65f;
                 _chargeDustTimer = 0f;
-                _chargeDir = new Vector2(diff.X >= 0f ? 1f : -1f, Mathf.Clamp(diff.Y * 0.008f, -0.3f, 0.3f)).Normalized();
+                _chargeDir = new Vector2(diff.X >= 0f ? 1f : -1f, Mathf.Clamp(diff.Y * 0.008f, -0.32f, 0.32f)).Normalized();
             }
             return Vector2.Zero;
         }
@@ -412,17 +585,29 @@ public partial class EnemyController : CharacterBody2D
             if (MathF.Abs(diff.X) <= 34f && MathF.Abs(diff.Y) <= 22f && _attackCooldown <= 0f)
             {
                 _attackCooldown = 0.75f;
-                player.ReceiveHit(Mathf.RoundToInt(_scaledDamage * 1.25f), _chargeDir * 170f);
+                int chargeDmg = Math.Max(2, _scaledDamage + 1);
+                player.ReceiveHit(chargeDmg, _chargeDir * 170f);
             }
-            return _chargeDir * (Data.MoveSpeed * 2.65f);
+            if (_chargeActiveTimer <= 0f && _bossPressureClaimed)
+            {
+                _bossPressureClaimed = false;
+                TokenPool?.SetBossPressure(false);
+            }
+            float speedMult = _bossPhaseTwo ? 2.95f : 2.65f;
+            return _chargeDir * (Data.MoveSpeed * speedMult);
         }
 
         _chargeCooldown -= dt;
-        if (_chargeCooldown <= 0f && MathF.Abs(diff.X) > 75f && MathF.Abs(diff.Y) < 42f)
+        if (_chargeCooldown <= 0f && MathF.Abs(diff.X) > 72f && MathF.Abs(diff.Y) < 48f)
         {
-            _chargeCooldown = 4.2f;
-            _chargeTelegraphTimer = 0.55f;
+            _chargeCooldown = _bossPhaseTwo ? 2.75f : 4.0f;
+            _chargeTelegraphTimer = _bossPhaseTwo ? 0.48f : 0.56f;
             _bodySprite.FlipH = diff.X < 0f;
+            if (!_bossPressureClaimed)
+            {
+                _bossPressureClaimed = true;
+                TokenPool?.SetBossPressure(true);
+            }
             return Vector2.Zero;
         }
 
@@ -438,13 +623,13 @@ public partial class EnemyController : CharacterBody2D
             _chargeTelegraphTimer -= dt;
             // 低伏蓄力微闪，给玩家刚好够按 Shift 翻滚躲避的清晰信号！
             if (_hurtFlashTimer <= 0f)
-                _bodySprite.Modulate = new Color(1.45f, 0.92f, 0.88f, 1f);
+                _bodySprite.Modulate = new Color(1.50f, 0.90f, 0.86f, 1f);
             _squashScale = new Vector2(1.18f, 0.80f);
             _bodySprite.Scale = new Vector2(_baseVisualScale * _squashScale.X, _baseVisualScale * _squashScale.Y);
 
             if (_chargeTelegraphTimer <= 0f)
             {
-                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = Colors.White;
+                if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
                 _chargeActiveTimer = 0.36f;
                 _pounceArcProgress = 0f;
                 _chargeDustTimer = 0f;
@@ -466,23 +651,32 @@ public partial class EnemyController : CharacterBody2D
             if (MathF.Abs(diff.X) <= 26f && MathF.Abs(diff.Y) <= 18f && _attackCooldown <= 0f)
             {
                 _attackCooldown = 0.75f;
-                player.ReceiveHit(Mathf.RoundToInt(_scaledDamage * 1.15f), _chargeDir * 135f);
+                player.ReceiveHit(_scaledDamage, _chargeDir * 135f);
             }
 
             if (_chargeActiveTimer <= 0f)
+            {
                 _bodySprite.Position = new Vector2(0f, _baseBodyOffsetY);
+                TokenPool?.Release(GetInstanceId(), AttackTokenKind.Melee);
+            }
 
             return _chargeDir * (Data.MoveSpeed * 2.45f);
         }
 
         _chargeCooldown -= dt;
         float absX = MathF.Abs(diff.X);
-        if (_chargeCooldown <= 0f && absX >= 64f && absX <= 168f && MathF.Abs(diff.Y) < 34f)
+        if (_chargeCooldown <= 0f && _tokenRetryTimer <= 0f && absX >= 68f && absX <= 176f && MathF.Abs(diff.Y) < 38f)
         {
-            _chargeCooldown = 2.6f;
-            _chargeTelegraphTimer = 0.28f;
-            _bodySprite.FlipH = diff.X < 0f;
-            return Vector2.Zero;
+            if (TryAcquireAttackToken(AttackTokenKind.Melee, 1.15f))
+            {
+                _chargeCooldown = 2.65f;
+                _chargeTelegraphTimer = 0.30f;
+                _bodySprite.FlipH = diff.X < 0f;
+                return Vector2.Zero;
+            }
+            _tokenRetryTimer = 0.25f;
+            // 没抢到扑击令牌的冥犬高速拉扯游走，伺机补位
+            return ComputeFlankOrbitVelocity(player, dt, desiredDistX: 122f, speedScale: 0.88f);
         }
 
         return ComputeMeleeAi(player, dt);
@@ -537,6 +731,24 @@ public partial class EnemyController : CharacterBody2D
         float hitDir = knockback.X >= 0f ? 1f : -1f;
         _knockbackVel = knockback * kbMult;
         _hurtFlashTimer = (isMelee && isCrit) ? 0.16f : (isCrit ? 0.14f : 0.10f);
+
+        // 非 Boss 被重刀/暴击命中时直接打断普通前摇并释放攻击令牌，打断反击手感拉满！
+        if (!Data.IsBoss && (isMelee || isCrit))
+        {
+            bool interrupted = false;
+            if (_meleeWindupTimer > 0f) { _meleeWindupTimer = 0f; interrupted = true; }
+            if (_rangedWindupTimer > 0f) { _rangedWindupTimer = 0f; interrupted = true; }
+            if (Data.AiType == EnemyAiType.FastPouncer && _chargeTelegraphTimer > 0f && isMelee)
+            {
+                _chargeTelegraphTimer = 0f;
+                interrupted = true;
+            }
+            if (interrupted)
+            {
+                _attackCooldown = MathF.Max(_attackCooldown, 0.45f);
+                TokenPool?.ReleaseAll(GetInstanceId());
+            }
+        }
 
         if (isMelee && isCrit)
         {
@@ -793,10 +1005,24 @@ public partial class EnemyController : CharacterBody2D
         _hpBg.Visible = true;
         float ratio = max > 0 ? Mathf.Clamp((float)current / max, 0f, 1f) : 0f;
         _hpFill.Size = new Vector2((_hpBg.Size.X - 2f) * ratio, _hpBg.Size.Y - 2f);
+
+        // 熔炉屠夫半血进入二阶段过载狂暴
+        if (Data.IsBoss && !_bossPhaseTwo && !IsDead && max > 0 && ratio <= 0.50f)
+        {
+            _bossPhaseTwo = true;
+            _hpFill.Color = new Color("#ff2244");
+            _chargeCooldown = MathF.Min(_chargeCooldown, 0.8f);
+            SpawnHitParticles(-1f, count: 8, heavyCrit: true);
+            SpawnHitParticles(1f, count: 8, heavyCrit: true);
+            AudioManager.Instance?.PlaySfx("crit_melee", 0.05f, -4f);
+            if (CombatRoot != null)
+                FloatingText.Spawn(CombatRoot, GlobalPosition + new Vector2(0, _floatTextY - 12f), "熔炉过载!!", new Color("#ff5c38"), 15, burstPop: true);
+        }
     }
 
     private void OnDied()
     {
+        ReleaseOwnedTokens();
         AudioManager.Instance?.PlaySfx("enemy_die", 0.10f, Data.IsBoss ? -3f : -6f);
         SpawnDeathBurst();
         SpawnDrops();
@@ -808,15 +1034,15 @@ public partial class EnemyController : CharacterBody2D
     {
         if (CombatRoot == null) return;
 
-        int coins = GD.RandRange(Data.CoinDropMin, Data.CoinDropMax);
-        SpawnPickup(PickupType.Coin, coins);
+        int coins = Mathf.RoundToInt(GD.RandRange(Data.CoinDropMin, Data.CoinDropMax) * CoinDropMultiplier);
+        SpawnPickup(PickupType.Coin, Math.Max(1, coins));
 
         if (GD.Randf() < Data.HealthDropChance)
-            SpawnPickup(PickupType.Health, 25);
+            SpawnPickup(PickupType.Health, 1);
 
         // 只要玩家解锁了 M4A1（有限备弹枪），怪就按概率掉弹药箱
         if (GameManager.Instance.IsGunUnlocked("m4a1") && GD.Randf() < Data.AmmoDropChance)
-            SpawnPickup(PickupType.Ammo, 45);
+            SpawnPickup(PickupType.Ammo, 35);
     }
 
     private void SpawnPickup(PickupType type, int value)

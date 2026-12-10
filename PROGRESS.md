@@ -1,6 +1,6 @@
 # EmberDown 开发进度、架构约定与未来规划总档案
 
-> 最后更新：2026-12-09 · 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素与 2D 像素吸附，默认窗口 `1280×720`，`F11` 全屏）
+> 最后更新：2026-12-10 · 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素与 2D 像素吸附，默认窗口 `1280×720`，`F11` 全屏）
 > 项目路径：`d:\Godot\GodotProject\EmberDown` · 姐妹协作：星喵（架构/主程/管线）+ 夕娜（音频/协同实现）
 
 ---
@@ -18,7 +18,7 @@
     3. **Act III · 天堂（苍白圣辉）**：与地狱形成极致视觉反差——洁白大理石回廊 + 冷冽圣辉 + 堕落炽天使。
 - **审美与叙事铁律（重要！）**：
   - **极简克制**：角色命名追求简约高级（**「灰烬」**、**「剑士」**，不做中二堆砌）；UI 绝不喧宾夺主（选人页对标《杀戮尖塔 2》全屏伪动态海报 + 左侧通透暗卡；战斗页彻底去除底部武器大框，采用脚下贴身弹药/冷却微条 + 头顶切枪浮名）。
-  - **碎片化叙事**：**禁止在主界面或选人页大段铺陈世界观口号**，把世界观与故事线自然藏进局内**奇遇事件、遗物短语、怪物与场景细节**中，让玩家在游玩中自己拼出真相。
+  - **碎片化叙事与《神曲》神谕奇遇范式（2026-12-10 灵感定调！）**：**禁止在主界面或选人页大段铺陈世界观口号**，把世界观与故事线自然藏进局内**奇遇事件、遗物短语、怪物与场景细节**中。局内 `?` 奇遇房与章节过场采用 **「《神曲》公版原文短诗（1～2 行神谕 + 极淡原版意语暗纹） × `flat-color-v3` 扁平宗教感对应插画 × 紧扣诗意隐喻的机制强化/抉择」** 三位一体结构，Act I / II / III 严格分别取材《地狱篇 / 炼狱篇 / 天堂篇》（如地狱之门「舍弃希望」、第七歌贪婪「紧攥 vs 挥霍」、末章「重见群星 `stelle`」）。
 
 ### 1.2 统一角色武装架构与操作
 - **统一三槽武装 + 专属闪避**：每名角色固定拥有 **主武器 + 副武器 + 特殊武器（`K`/右键瞬发）+ 专属闪避（`Shift`/`Space`）**；武器不再靠刷图购买，而是在局内**篝火锻造升级**，升级提升数值并在关键等级（如 Lv.3 / Lv.5）解锁**特殊质变改造**！
@@ -69,22 +69,28 @@
 
 ## 4. 未来分期规划与待办清单（垂直切片推进）
 
-### 待优化 / 明日视觉与音频待办
-- [ ] **主菜单 (`TitleScreenUi.cs`) 视觉重做 + 合成器 BGM 实装**：
-  - 用 `EmberDown_Anima_正式版` 绘制专属 16:9 实体丙烯手绘主菜单背景图（`Assets/Sprites/UI/Posters/poster_title.png`）替代现有墓道兜底背景；
-  - 重新打磨主菜单极简排版（不堆砌静态死板文字标题，若保留标题必须配专属呼吸/余烬浮现入场动画）；
+### 待优化 / 后期美术、UI 与音频专项待办（★ 策略定调：核心玩法优先，美术与 UI 留待玩法成型后集中专攻！）
+- [x] **主菜单 (`TitleScreenUi.cs`) 广角《神曲》油画底图 + 2.5D 微动态 + 两段式点击归位**：
+  - 已新建光辉系专属古典油画风景工作流 `EmberDown_IL_油画风景.json`（`WAI-Nsfw-Illustrious-17` + `ill\画风\oil.safetensors` + `DramaticLightingSlider` + `dpmpp_2m/karras` + `RealESRGAN_x2plus` 超分），并给 `EmberDown_Anima_正式版.json` 加装局内 `?` 奇遇插图 LoRA 槽 `anima-base-1-flat-color-v3.safetensors`（默认 BYPASS）；
+  - 已定稿并全屏实装 4A 广角云海圣堂油画 `poster_title.png` + `DepthAnythingV2` 深度图 `poster_title_depth.png` + RGB 动效遮罩 `poster_title_mask.png`，跑通原生 GPU 2.5D 鼠标景深视差、双相火云/云海流动、十字圣光呼吸、熔岩明灭及两段式点击归位状态机。
+- [ ] **【后期专项】全游戏 UI 视觉重做 + 专属艺术 Logo 设计（去 AI 线条感！）**：
+  - 专门设计独立的 **EmberDown 艺术标题 Logo**，替换当前纯文字临时标题；
+  - 系统性重做主菜单与局内全部 UI 组件（彻底去除程序/AI 极简线条风，升级为定制手绘/哥特雕纹质感控件与按钮）；
   - 接入王亲手用合成器制作的主菜单 BGM（`Assets/Audio/Music/title_bgm.ogg/.wav/.mp3`）。
 
 ### Phase 1 · Act I 地狱肉鸽完整闭环（下一阶段核心主线！详见 `DESIGN_ACT1_DUNGEON.md`）
 - [x] **Milestone 1 · 以撒式实体门网格地牢 + 初代并行刷怪导演 (`DungeonFloorGenerator` + `DungeonSessionController` + `RoomDoor` + `SpawnTelegraph` + `DungeonMinimapHud`)**：
   - Act I `5×5` 网格生成 10 间连通房（起始/普通清剿/血月 32s 潮汐/精英/金宝箱/篝火/黑市商店/暗黑奇遇/熔炉屠夫 Boss），纵向可行走战场从 `172px` 拓宽至 **`212px`**（`WalkY: 126..338`），彻底移除局内封路铁栏杆改用自然古墓石墙与四向发光哥特门；
   - 已清房移速 `+35%` + 右上角极简小地图（`Tab` 展开 + 点击已清房 1 秒余烬瞬移）+ 地面 `0.85s` 暗红裂土法阵预警（踩中自动挪位）+ 清房全图金币磁吸 + 篝火/宝箱/黑市/奇遇 `E` 键实景交互均已跑通！
-- [ ] **Milestone 2 · 攻击令牌、地牢 32-bit 美术精修与数值平衡**：
-  - 实装全局 `AttackTokenPool`（同屏最多 2 近战/扑击 + 2 远程开火，保护 `1.15s` 严格翻滚手感）；
-  - 将四向 `RoomDoor`、金色宝箱、黑市地摊、血月石碑等临时 `ColorRect` 占位升级为统一 32-bit 哥特像素贴图与灯光演出；
-  - 精细调校 Act I 各类房间的刷怪波次密度、血量成长曲线与经济产出数值。
-- [ ] **Milestone 3 · 重局内机制质变构筑 (`RunState` + `RelicRuntime` + 场景化功能房)**：
-  - 实装首批 12 件改变玩法规则的质变遗物 + 场景化金色宝箱房 / 篝火锻造房（回血 40% OR 武器 Lv.3/Lv.5 质变 2 选 1）/ 黑市地摊商店 / 碎片化暗黑奇遇祭坛 (`?`)，串联关底 **熔炉屠夫 Boss** 形成完整可重玩肉鸽大闭环！
+- [x] **Milestone 2 · 攻击令牌池、动作手感与 Act I 数值平衡 (`AttackTokenPool` + `EnemyController` + `DungeonSessionController`)**：
+  - 实装全局 `AttackTokenPool`（同屏严格上限 2 近战/扑击 + 2 远程开火 + 错峰间隔 Stagger + 租约自动回收 + Boss 冲锋期压制普通近战上限，100% 保护 `1.15s` 严格翻滚手感）；
+  - 未抢到令牌的近战/冥犬进入侧翼包抄游走阵型，提灯灵沿 Y 轴迂回风筝绝不站桩；焦炭骸骨新增 `0.21s` 利爪前摇、提灯灵新增 `0.28s` 幽紫蓄能前摇，且均支持快刀/暴击重击打断并即时释放令牌；
+  - 精英房加入猩红狂化领队（`1.55× HP`、`1.16×` 体型、`1.75×` 掉金）；血月潮汐（`34s`）归零触发全图残怪余烬魂爆化灰 + 震屏 + `35G` 潮汐赏金；关底 **熔炉屠夫** 调校至 `~437 HP` 并新增 `50%` 血量 **「熔炉过载」二阶段狂暴**；
+  - *（四向门/宝箱/商店/石碑 32-bit 贴图升级按新策略挪入后期美术专项统一打磨）*。
+- [x] **Milestone 3 · 重局内机制质变构筑 & 全盘小数值归一化 (`RelicData` + `DungeonEventData` + `RelicRuntime` + `DungeonChoiceModal` + `CombatHud`)**：
+  - **以撒式小数值归一化体系（2026-12-10 拍板落地）**：主角基础血量统一为 **灰烬 `6 HP` / 剑士 `5 HP`**（`CombatHud` 自动切换为分格红心血块 + 焦骨护盾格，`0.65s` 受击保护帧）；常规与精英攻击恒定 **`1` 滴血**，关底熔炉屠夫冲锋 **`2` 滴血**；武装基础伤害 `M4A1 = 2` / `USP-S = 3 (爆头 6)` / `M9 = 4 (暴击 7)`；怪物血量 `地狱冥犬 6` / `灰烬提灯灵 8` / `焦炭骸骨 10` / `熔炉屠夫 100 (50 HP 二阶段过载)`；经济全面归一化至 `1~2 G` 掉金、`5~6 G` 补给、`14~19 G` 遗物，所有数值一眼心算不膨胀！
+  - **战斗事件钩子总线 (`RelicRuntime`) + 12 件质变遗物 + 6 项武器改造**：全部机制经由 `OnShoot / OnBulletHit / OnMagazineEmpty / OnMeleeSwing / OnMeleeCrit / OnDodgeStart / OnWeaponSwitched / OnEnemyKilled / OnPlayerIncomingDamage` 统一驱动，内置不重复抽池 + 同流派 **2.6× 命运共鸣槽（Synergy Bias）**；扩展 `Projectile` 原生支持穿透、跳弹圣钉折射、榴弹爆破、追踪弹片与烈焰剑气波；
+  - **四大功能房实装（占位块高效呈现，留待后期美术专项替换）**：金色圣坛 & 精英房通关必掉 **3 选 1 遗物**；余烬篝火支持 **休整回 3 HP + 满弹** 或 **余烬铸魂（强化 +1 级并直接解锁二选一武器质变）**；黑市地摊固定缓存 **2 件遗物 + 血瓶 + 弹药箱**；`?` 祭坛轮换 **5 个《神曲》碎片奇遇事件**；`CombatHud` 左上角新增紧凑遗物/改造微标栏（悬停看详情），并预留 `FloorBlueprint` 多层扩展接口（随时一键扩成 `1-1 → 1-2 → 1-3`）。
 
 ### Phase 2 · 第二可玩角色「剑士」与战斗体验打磨
 - [x] **枪械抛壳彩蛋 + 爆头鎏金火星环 + 地狱冥犬高速扑击 + `Esc` 暂停菜单与持久化音量滑块**。
@@ -107,9 +113,46 @@
 - [x] **角色全屏伪动态海报**：已完成并实装 **`Assets/Sprites/UI/Posters/poster_ash.png`**（灰烬 · 血月红风暴 `1888×1080`）与 **`Assets/Sprites/UI/Posters/poster_swordsman.png`**（剑士 · 银月蓝紫星海 `1888×1080`）！
 - [x] **「剑士」纯色底 32-bit 局内定妆原画与 6 帧待机**：已存档至 `Tools/raw_cache/raw_swordsman.png` 并完成 `swordsman_idle6_sheet.png`（6 帧）与 `icon_char_swordsman.png`（36×36）；后续可基于同一母版继续拆件制作奔跑 / 疾影滑步 / 三段斩击精灵表并打包 Aseprite 工程（等王想好剑士技能与表现后再启动招式帧制作，不提前返工）。
 
+### 像素角色动作规范与流畅度铁律（2026-12-10 复盘笔记 · 供 Phase 2 剑士与后期主角精修对照）
+> 参考案例：B 站 `blue蓝云cloud`《创建一个像素角色需要哪些基础动画？》（BV1JZ8Zz9EWn）
+- **核心认知**：像素动画“高级、丝滑”的关键**不在于高帧率或堆帧数**（经典 2D 动作游多为 `8～15 FPS`），而在于 **帧间距节奏差（Spacing）、过渡衔接（Transition）与物理重心锚定**。
+- **标杆帧数预算参考**：
+  - **待机呼吸**：`~11 帧`（胸肩微起伏 + 头发/披风柔顺循环）
+  - **移动体系**：行走 `2 帧起步 + 8 帧循环 + 2 帧收步`；奔跑仅 **`2 帧起步 + 6 帧循环 + 7 帧急刹 / 6 帧转身`**（循环帧少反而利落，过渡帧撑起惯性重量感）
+  - **多段连击（出招 / 收招分离）**：每段出招仅 **`3～4 帧`**（靠 1～2 帧超大高对比纯白刀光涂抹帧 `Smear` 制造极速爆发感），每段后挂 **`4～5 帧`独立收招回待机**；玩家连点在取消窗口跳过收招直通下一段，停手则自然走完收招回待机，彻底消灭硬切瞬移感
+  - **受击 / 死亡 / 技能复用**：受击 `5 帧`；叙事性死亡 `~16 帧`（如撑武器再倒地）；蓄力技与速击拆帧复用（`14 帧` 蓄力突刺减去 `3 帧` 蓄力前摇即得 `11 帧` 速击，长按可循环蓄力帧）
+- **四大流畅度铁律**：① **慢处密、快处疏**（拒绝匀速 PPT 摆动）；② **错拍跟随（Overlapping Action）**（急刹时脚先停 → 躯干卸力 → 头发/披风晚 1～2 帧回摆）；③ **脚底与头身比锚点死锁**（零像素抖动/缩水）；④ **状态机先行预留槽位**（`Start / Loop / Skid / Turn` 与 `Windup / Active / ComboCancel / Recovery`），后期美术可采用 **3D 骨骼动作打底 → 降像素渲染 → Aseprite 手修轮廓与夸张刀光** 实现降维提质。
+
 ---
 
-## 5. 2026-12-09 会话交接备忘（新对话开局速览！）
+## 5. 2026-12-10 会话交接备忘（压缩上下文 / 新对话开局速览！）
+
+### 本轮全部战果（均已 0 警告 0 错误编译并实机验证 `errors: []`）
+1. **GitHub 公开仓库 & 首个可玩 Demo Release 上线**：
+   - 公开仓库：https://github.com/ignite661/EmberDown （已配规范 `.gitignore` 排除 `.godot/`、`Builds/`、`Tools/raw_cache/`，及含双生海报展示的 [README.md](file:///d:/Godot/GodotProject/EmberDown/README.md)）；
+   - 首个 Release：`v0.1.0-demo`（上传 `94.06 MB` 自包含 Win64 压缩包 `EmberDown_Demo_Win64.zip`，注意后续大版本完成后再刷新一次 Release 即可）。
+2. **新增两套 ComfyUI 艺术工作流与 LoRA 入库**：
+   - 光辉系古典油画纯风景工作流 **`EmberDown_IL_油画风景.json`**（`WAI-Nsfw-Illustrious-17` + `ill\画风\oil.safetensors`（触发词 `0ilstyle` 为数字 0）+ `DramaticLightingSlider` + `Detail_Tweaker` + `dpmpp_2m / karras 38步` + `RealESRGAN_x2plus` 超分锐化至 `~1920×1080`，单张实测 20s；*注意：开着 MuMu 等高显存应用时 8GB 显卡会触发 WDDM 换页变慢，画图时保持 ~6.5GB 空闲显存即飞速*）；
+   - 给 **`EmberDown_Anima_正式版.json`** 无损加装局内 `?` 奇遇插图 LoRA 一键开关槽 **`⑬ anima\画师\anima-base-1-flat-color-v3.safetensors`**（默认 BYPASS 不影响海报，画事件图时 `Ctrl+B` 切换）。
+3. **主菜单 4A 广角《神曲》油画 + 2.5D 微动态 + 两段式点击归位**：
+   - 实装 [poster_title.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/UI/Posters/poster_title.png)（4A 云巅圣堂与十字天光）+ `DepthAnythingV2` 深度图 [poster_title_depth.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/UI/Posters/poster_title_depth.png) + RGB 三通道局部动效遮罩 [poster_title_mask.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/UI/Posters/poster_title_mask.png)；
+   - [TitleScreenUi.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/TitleScreenUi.cs) & [MainController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Main/MainController.cs) 完整跑通原生 GPU 2.5D 鼠标深度视差、双相火云/云海流动、十字圣光呼吸、熔岩余烬明灭、全屏铺满、两段式开幕点击归位及选人页返回免重复点击。
+   - **已计入后期专项待办（先不管！）**：主菜单标题需专门设计艺术 Logo，全游戏 UI 需后续专门重做去除程序/AI 线条感。
+4. **Phase 1 · Milestone 2 核心战斗手感、攻击令牌池与肉鸽独立成长全部落地**：
+   - 新增 [AttackTokenPool.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/AttackTokenPool.cs)（默认 `2 近战 / 2 远程` 并发上限 + 错峰间隔 Stagger + 租约 TTL 防死锁 + Boss 冲锋期压制小怪近战槽）；
+   - 升级 [EnemyController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/EnemyController.cs)：无令牌近战/冥犬侧翼包抄游走、提灯灵 Y 轴迂回、焦炭骸骨 `0.21s` 抬手前摇 & 提灯灵 `0.28s` 亮灯前摇（均支持快刀/暴击重击打断释放令牌）、猩红狂化精英变体、血月残怪余烬魂爆 `ForceVanishInEmbers()`、熔炉屠夫 `50%` 血量 **「熔炉过载」二阶段狂暴**；
+   - 升级 [DungeonSessionController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonSessionController.cs) & [StageController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/StageController.cs)：接管令牌池、调校 Act I 深度波次/血月 34s 魂爆收尾/狂化精英房/熔炉屠夫 `~437 HP`/黑市定价；
+   - 升级 [PlayerController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Player/PlayerController.cs)：新增 `UseRunLocalProgression` 彻底隔绝旧存档局外高强化污染（地牢严格以原生 `100 HP` + 全武器 `Lv.1` 启程，并预留 `UpgradeGunInRun` / `UpgradeMeleeInRun` 给 Milestone 3 篝火锻造直连）。
+   - *注：实机体验在纯 Lv.1 下仍偏顺手不算难，Act I 整体难度曲线留待 Milestone 3 遗物与改造系统合拢后统一精调。*
+
+### 下一步核心优先顺序（2026-12-10 调整：玩法核心优先，美术/UI 放后期专攻！）
+1. **Act I 肉鸽体验验收与多层拓展评估**：基于已落地的 `FloorBlueprint` 骨架，在试玩 Milestone 3 质变构筑与小数值体系后，决定是否一键开启 `1-1 → 1-2 → 1-3(熔炉屠夫)` 三小层深潜节奏并顺手微调难度手感。
+2. **Phase 2 · 第二可玩角色「剑士」可玩化**（按动作规范预留 `起步/急刹/出招收招分离/蓄力拆帧` 状态机 + 剑士专属武器改造分支）+ 刷新 GitHub 仓库与新 Demo Release。
+3. **后期美术与 UI 专项抛光**：专属 EmberDown 艺术 Logo、全套去 AI 线条感手工哥特 UI、32-bit 房间装饰（门/宝箱/黑市/石碑）、`flat-color-v3` 奇遇插画与合成器 `title_bgm`。
+
+---
+
+## 6. 2026-12-09 历史归档摘要
 
 ### 今日全部战果（均已编译 0 警告 0 错误并实机验证 `errors: []`）
 1. **攻克 EmberDown 官方实体手绘工作流（ComfyUI）**：
@@ -126,7 +169,3 @@
    - 搭好 [TitleScreenUi.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/TitleScreenUi.cs) 与 [AudioManager.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Autoloads/AudioManager.cs) 的 `PlayBgm("title_bgm")` 自动淡入循环接口（明日画专属主菜单图 + 重打磨极简排版 + 接王的合成器 BGM）。
 5. **肉鸽核心模式终极定案 & Milestone 1 可玩落地**：
    - 写入完整蓝图 [DESIGN_ACT1_DUNGEON.md](file:///d:/Godot/GodotProject/EmberDown/DESIGN_ACT1_DUNGEON.md)，并完成 **Milestone 1**（`Scripts/Dungeon/*` + `DungeonMinimapHud.cs` + `CemeteryEnvironment.BuildCourtyard`），已从选人页「启程 ›」直接进入 10 间连通以撒血月地牢游玩！
-
-### 下个对话优先顺序
-1. **主菜单视觉与音频升级**：用 `EmberDown_Anima_正式版` 绘制 `poster_title.png`，重做 `TitleScreenUi.cs` 极简排版（去静态死板标题或加呼吸动效），接入王的合成器 `title_bgm`。
-2. **Phase 1 · Milestone 2 & 3 逐步打磨**：补 `AttackTokenPool` 攻击令牌、将门/宝箱/商店/石碑升级为精致 32-bit 像素美术、调优刷怪与经济数值，并落地首批 **12 件重局内机制质变遗物** 与 **篝火 Lv.3/Lv.5 武器改造二选一**！

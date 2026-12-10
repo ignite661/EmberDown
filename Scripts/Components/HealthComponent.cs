@@ -69,4 +69,28 @@ public partial class HealthComponent : Node
             CurrentHp = Math.Min(MaxHp, CurrentHp + delta);
         EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
     }
+
+    /// <summary>
+    /// 降低生命上限（用于诅咒遗物与血祭奇遇，始终保留至少 minCap 点上限）。
+    /// </summary>
+    public void ReduceMaxHp(int delta, int minCap = 1)
+    {
+        if (delta <= 0) return;
+        MaxHp = Math.Max(minCap, MaxHp - delta);
+        if (CurrentHp > MaxHp)
+            CurrentHp = MaxHp;
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+    }
+
+    /// <summary>
+    /// 仪式/献祭扣血（无视受击无敌帧与防反护符，默认至少保留 minRemain 点血防误杀）。
+    /// </summary>
+    public bool LoseHpDirect(int amount, int minRemain = 1)
+    {
+        if (IsDead || amount <= 0) return false;
+        if (CurrentHp - amount < minRemain) return false;
+        CurrentHp -= amount;
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
+        return true;
+    }
 }

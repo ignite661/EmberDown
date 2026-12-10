@@ -75,9 +75,12 @@ public sealed class RoomNodeData
     public bool Discovered { get; set; }
     public bool Cleared { get; set; }
 
-    // 功能房单次交互状态（宝箱已开 / 篝火已用 / 奇遇已完成 / 商店已买清单）
+    // 功能房单次交互状态（宝箱已开 / 篝火已用 / 奇遇已完成 / 商店已买清单 / 已摇出的遗物与商店货位缓存）
     public bool FeatureConsumed { get; set; }
+    public bool EliteRewardClaimed { get; set; }
     public readonly HashSet<int> PurchasedShopIndices = new();
+    public readonly List<string> CachedShopRelicIds = new();
+    public string CachedEventId { get; set; }
 
     public bool IsHostileRoom =>
         Type is RoomType.Combat or RoomType.BloodTide or RoomType.Elite or RoomType.Boss;
@@ -124,12 +127,37 @@ public sealed class RoomNodeData
 }
 
 /// <summary>
+/// 楼层蓝图配置（支持单层测试与未来 Act I 1-1 -> 1-2 -> 1-3 多层深潜无缝扩展）。
+/// </summary>
+public sealed class FloorBlueprint
+{
+    public int ActNumber { get; init; } = 1;
+    public int SubFloor { get; init; } = 1;
+    public string Title { get; init; } = "Act I · 血月地狱";
+    public int TargetRooms { get; init; } = 10;
+    public bool HasBoss { get; init; } = true;
+    public float EnemyHpScale { get; init; } = 1.0f;
+
+    public static FloorBlueprint CreateAct1SingleFloor() => new()
+    {
+        ActNumber = 1,
+        SubFloor = 1,
+        Title = "Act I · 血月地狱",
+        TargetRooms = 10,
+        HasBoss = true,
+        EnemyHpScale = 1.0f
+    };
+}
+
+/// <summary>
 /// 整层地牢的连通图状态与本局 RunState 汇总。
 /// </summary>
 public sealed class DungeonFloorData
 {
     public int ActNumber { get; init; } = 1;
+    public int SubFloor { get; init; } = 1;
     public string ActTitle { get; init; } = "Act I · 血月地狱";
+    public float FloorEnemyHpScale { get; init; } = 1.0f;
     public int Seed { get; init; }
     public Vector2I StartPos { get; init; } = new(2, 2);
     public Vector2I BossPos { get; set; }

@@ -17,27 +17,33 @@ public static class DungeonFloorGenerator
     private const int GridSize = 5;
 
     public static DungeonFloorData GenerateAct1Floor(int? seedOverride = null)
+        => GenerateFloor(FloorBlueprint.CreateAct1SingleFloor(), seedOverride);
+
+    public static DungeonFloorData GenerateFloor(FloorBlueprint blueprint, int? seedOverride = null)
     {
+        blueprint ??= FloorBlueprint.CreateAct1SingleFloor();
         int seed = seedOverride ?? (int)(DateTime.UtcNow.Ticks & 0x7FFFFFFF);
         var rng = new Random(seed);
 
         for (int attempt = 0; attempt < 24; attempt++)
         {
-            var floor = TryBuildFloor(seed + attempt * 7919, rng, targetRooms: 10);
+            var floor = TryBuildFloor(blueprint, seed + attempt * 7919, rng, targetRooms: blueprint.TargetRooms);
             if (floor != null)
                 return floor;
         }
 
         // 极端兜底：强制返回一份合法连通图
-        return TryBuildFloor(seed, new Random(seed), targetRooms: 9, relaxed: true);
+        return TryBuildFloor(blueprint, seed, new Random(seed), targetRooms: Math.Max(6, blueprint.TargetRooms - 1), relaxed: true);
     }
 
-    private static DungeonFloorData TryBuildFloor(int seed, Random rng, int targetRooms, bool relaxed = false)
+    private static DungeonFloorData TryBuildFloor(FloorBlueprint blueprint, int seed, Random rng, int targetRooms, bool relaxed = false)
     {
         var floor = new DungeonFloorData
         {
-            ActNumber = 1,
-            ActTitle = "Act I · 血月地狱",
+            ActNumber = blueprint.ActNumber,
+            SubFloor = blueprint.SubFloor,
+            ActTitle = blueprint.Title,
+            FloorEnemyHpScale = blueprint.EnemyHpScale,
             Seed = seed,
             StartPos = new Vector2I(2, 2)
         };

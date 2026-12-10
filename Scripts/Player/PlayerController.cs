@@ -94,6 +94,7 @@ public partial class PlayerController : CharacterBody2D
 
     public Node2D CombatRoot { get; set; }
     public StageCamera Camera { get; set; }
+    public RelicRuntime Relics { get; set; }
 
     private Sprite2D _shadowSprite;
     private Node2D _visualRig;
@@ -153,9 +154,69 @@ public partial class PlayerController : CharacterBody2D
     private float _animTimer;
     private int _animFrame;
     private float _hurtFlashTimer;
+    private float _shieldGraceTimer;
+    private bool _doubleTapPending;
+    private float _doubleTapTimer;
     private Vector2 _knockbackVel;
 
+    /// <summary>
+    /// 肉鸽地牢局内独立成长模式：开局锁定角色原生基础血量与全武器 Lv.1，
+    /// 彻底隔绝旧存档局外高强化数值污染，所有强化通过局内篝火与遗物滚雪球获得。
+    /// </summary>
+    public bool UseRunLocalProgression { get; set; }
+    private readonly Dictionary<string, int> _runGunLevels = new();
+    private int _runMeleeLevel = 1;
+
     public GunData CurrentGun => _unlockedGuns[_currentGunIndex];
+
+    public int GetEffectiveGunLevel(string gunId)
+    {
+        if (UseRunLocalProgression)
+            return _runGunLevels.TryGetValue(gunId, out int lv) ? lv : 1;
+        return GameManager.Instance.GetGunLevel(gunId);
+    }
+
+    public int GetEffectiveMeleeLevel() =>
+        UseRunLocalProgression ? _runMeleeLevel : GameManager.Instance.Save.MeleeLevel;
+
+    public int UpgradeGunInRun(string gunId, int delta = 1)
+    {
+        int next = Math.Max(1, GetEffectiveGunLevel(gunId) + delta);
+        _runGunLevels[gunId] = next;
+        if (GameCatalog.GunMap.TryGetValue(gunId, out var g))
+        {
+            int maxRes = g.GetMaxReserve(next);
+            if (maxRes > 0 && _reserveAmmo.TryGetValue(gunId, out int cur))
+                _reserveAmmo[gunId] = Math.Min(maxRes, cur + g.ReservePerLevel * Math.Max(1, delta));
+        }
+        EmitWeaponHud();
+        return next;
+    }
+
+    public int UpgradeMeleeInRun(int delta = 1)
+    {
+        _runMeleeLevel = Math.Max(1, _runMeleeLevel + delta);
+        return _runMeleeLevel;
+    }
+
+    public void RefillCurrentMagazineInstant()
+    {
+        if (_unlockedGuns.Count == 0) return;
+        var gun = CurrentGun;
+        _magAmmo[gun.Id] = gun.MagazineSize;
+        _isReloading = false;
+        _reloadTimer = 0f;
+        EmitWeaponHud();
+    }
+
+    public void ReduceDodgeCooldown(float seconds)
+    {
+        if (seconds <= 0f) return;
+        _dodgeCooldownTimer = MathF.Max(0f, _dodgeCooldownTimer - seconds);
+        if (_dodgeCooldownTimer <= 0f)
+            _dodgeReadyFlashTimer = 0.16f;
+        UpdateFootDodgeBar();
+    }
 
     public override void _Ready()
     {
@@ -163,9 +224,13 @@ public partial class PlayerController : CharacterBody2D
         CollisionLayer = 2; // PlayerBody
         CollisionMask = 0;  // 走廊与锁屏边界由精确坐标钳制，保证丝滑不卡墙
 
+        int initMaxHp = UseRunLocalProgression
+            ? Math.Max(1, GameManager.Instance.SelectedCharacter?.BaseMaxHp ?? 6)
+            : GameManager.Instance.GetPlayerMaxHp();
+
         Health = new HealthComponent();
         AddChild(Health);
-        Health.Initialize(GameManager.Instance.GetPlayerMaxHp(), 0.45f);
+        Health.Initialize(initMaxHp, 0.65f);
         Health.Damaged += OnDamaged;
         Health.Died += OnDied;
 
@@ -397,7 +462,9 @@ public partial class PlayerController : CharacterBody2D
         for (int i = 0; i < _unlockedGuns.Count; i++)
         {
             var g = _unlockedGuns[i];
-            int lv = GameManager.Instance.GetGunLevel(g.Id);
+            if (UseRunLocalProgression && !_runGunLevels.ContainsKey(g.Id))
+                _runGunLevels[g.Id] = 1;
+            int lv = GetEffectiveGunLevel(g.Id);
             _magAmmo[g.Id] = g.MagazineSize;
             _reserveAmmo[g.Id] = g.GetMaxReserve(lv);
             if (g.Id == equipped)
@@ -418,7 +485,7 @@ public partial class PlayerController : CharacterBody2D
         int gainedTotal = 0;
         foreach (var g in _unlockedGuns)
         {
-            int maxRes = g.GetMaxReserve(GameManager.Instance.GetGunLevel(g.Id));
+            int maxRes = g.GetMaxReserve(GetEffectiveGunLevel(g.Id));
             if (maxRes < 0) continue;
 
             int cur = _reserveAmmo[g.Id];
@@ -477,8 +544,21 @@ public partial class PlayerController : CharacterBody2D
 
     private void UpdateTimers(float dt)
     {
+        Relics?.Update(dt);
+        if (_shieldGraceTimer > 0f) _shieldGraceTimer = MathF.Max(0f, _shieldGraceTimer - dt);
         if (_fireCooldown > 0f) _fireCooldown = MathF.Max(0f, _fireCooldown - dt);
         if (_meleeCooldown > 0f) _meleeCooldown = MathF.Max(0f, _meleeCooldown - dt);
+
+        if (_doubleTapPending)
+        {
+            _doubleTapTimer -= dt;
+            if (_doubleTapTimer <= 0f)
+            {
+                _doubleTapPending = false;
+                if (CombatInputEnabled && !IsDead && !IsDodging && CurrentGun.Id == "pistol")
+                    FireSingleBullet(CurrentGun, isPrimaryTrigger: false);
+            }
+        }
 
         if (_dodgeCooldownTimer > 0f)
         {
@@ -627,6 +707,7 @@ public partial class PlayerController : CharacterBody2D
             _bodySprite.Modulate = new Color(1.16f, 1.24f, 1.38f, 0.86f);
 
         SpawnRollDust(isLanding: false);
+        Relics?.OnDodgeStart(this, GlobalPosition);
         AudioManager.Instance?.PlaySfx("dodge_roll", 0.05f, -4.5f);
         EmitWeaponHud();
         return true;
@@ -785,7 +866,8 @@ public partial class PlayerController : CharacterBody2D
         if (!holdingShoot && _knifeAnimTimer <= 0f && MathF.Abs(input.X) > 0.1f)
             _facing = input.X > 0f ? 1 : -1;
 
-        Vector2 moveVel = new(input.X * WalkSpeedX, input.Y * WalkSpeedY);
+        float speedMult = Relics?.GetMoveSpeedMultiplier() ?? 1f;
+        Vector2 moveVel = new(input.X * WalkSpeedX * speedMult, input.Y * WalkSpeedY * speedMult);
         _knockbackVel = _knockbackVel.Lerp(Vector2.Zero, MathF.Min(1f, dt * 12f));
 
         GlobalPosition += (moveVel + _knockbackVel) * dt;
@@ -864,6 +946,7 @@ public partial class PlayerController : CharacterBody2D
         _knifeAnimTimer = 0f;
         GameManager.Instance.Save.EquippedGunId = CurrentGun.Id;
         RefreshGunSprite();
+        Relics?.OnWeaponSwitched(this);
         AudioManager.Instance?.PlaySfx("weapon_switch", 0.06f, -5f);
         ShowOverheadWeaponName(CurrentGun.DisplayName);
         EmitWeaponHud();
@@ -919,16 +1002,35 @@ public partial class PlayerController : CharacterBody2D
         }
 
         _magAmmo[gun.Id] = mag - 1;
-        _fireCooldown = 1.0f / MathF.Max(0.5f, gun.FireRate);
+        float rateMult = Relics?.GetFireRateMultiplier() ?? 1f;
+        _fireCooldown = 1.0f / MathF.Max(0.5f, gun.FireRate * rateMult);
+
+        FireSingleBullet(gun, isPrimaryTrigger: true);
+
+        if (_magAmmo[gun.Id] == 0)
+        {
+            Relics?.OnMagazineEmpty(this, _facing);
+            TryStartReload();
+        }
+        else
+        {
+            EmitWeaponHud();
+        }
+    }
+
+    private void FireSingleBullet(GunData gun, bool isPrimaryTrigger)
+    {
         _gunRecoilX = gun.Id == "m4a1" ? 5.2f : 3.8f;
         _gunRecoilRotDeg = gun.Id == "m4a1" ? -3.2f : -5.5f; // 开枪瞬间绕肩膀微上扬
         _muzzleTimer = gun.Id == "m4a1" ? 0.045f : 0.032f;
         _muzzleFlash.Visible = true;
 
-        int lv = GameManager.Instance.GetGunLevel(gun.Id);
+        int lv = GetEffectiveGunLevel(gun.Id);
         int baseDamage = gun.GetDamage(lv);
-        bool isCrit = GD.Randf() < gun.CritChance;
-        int damage = isCrit ? Mathf.RoundToInt(baseDamage * gun.CritMultiplier) : baseDamage;
+        bool guaranteedCrit = Relics?.ConsumeGuaranteedGunCrit() ?? false;
+        float bonusCrit = Relics?.GetBonusCritChance() ?? 0f;
+        bool isCrit = guaranteedCrit || GD.Randf() < (gun.CritChance + bonusCrit);
+        int damage = isCrit ? Math.Max(baseDamage + 1, Mathf.RoundToInt(baseDamage * gun.CritMultiplier)) : baseDamage;
         float spreadRad = Mathf.DegToRad((float)GD.RandRange(-gun.SpreadDegrees, gun.SpreadDegrees));
         Vector2 dir = new Vector2(_facing, 0f).Rotated(spreadRad);
 
@@ -938,10 +1040,28 @@ public partial class PlayerController : CharacterBody2D
         float muzzleHeight = _useDecoupledRig
             ? (gun.Id == "m4a1" ? 40f : 43f)
             : 14f;
+        Vector2 muzzleGroundPos = new(GlobalPosition.X + _facing * muzzleOffsetX, GlobalPosition.Y);
+
+        var shootCtx = new ShootContext
+        {
+            Player = this,
+            WeaponId = gun.Id,
+            MuzzleGroundPos = muzzleGroundPos,
+            MuzzleHeight = muzzleHeight,
+            Direction = dir,
+            BulletSpeed = gun.BulletSpeed,
+            Damage = damage,
+            Knockback = gun.KnockbackForce,
+            IsCrit = isCrit,
+            IsPrimaryTrigger = isPrimaryTrigger,
+            MinX = MinWalkX - 180f,
+            MaxX = MaxWalkX + 180f
+        };
+        Relics?.OnShoot(shootCtx);
 
         var bullet = new Projectile();
         bullet.Initialize(
-            new Vector2(GlobalPosition.X + _facing * muzzleOffsetX, GlobalPosition.Y),
+            muzzleGroundPos,
             muzzleHeight,
             dir,
             gun.BulletSpeed,
@@ -954,18 +1074,29 @@ public partial class PlayerController : CharacterBody2D
             isCrit: isCrit,
             camera: Camera
         );
+        bullet.ConfigureSpecial(
+            relics: Relics,
+            sourceWeaponId: gun.Id,
+            pierces: shootCtx.BonusPierces,
+            canRicochet: true,
+            isExplosive: shootCtx.IsExplosive,
+            isHoming: false,
+            customTint: shootCtx.BulletTint,
+            customScale: shootCtx.BulletScale
+        );
         CombatRoot?.AddChild(bullet);
+
+        if (shootCtx.RequestDoubleTap && isPrimaryTrigger)
+        {
+            _doubleTapPending = true;
+            _doubleTapTimer = 0.065f;
+        }
 
         float jitter = gun.Id == "pistol" ? 0.025f : 0.05f;
         float volDb = gun.Id == "m4a1" ? -6.5f : -5.0f;
         AudioManager.Instance?.PlaySfx(gun.ShootSfxName, jitter, volDb);
         Camera?.AddShake(gun.CameraShake);
         SpawnShellCasing(gun.Id == "m4a1", muzzleHeight);
-
-        if (_magAmmo[gun.Id] == 0)
-            TryStartReload();
-        else
-            EmitWeaponHud();
     }
 
     private void SpawnShellCasing(bool isRifle, float muzzleHeight)
@@ -1051,6 +1182,7 @@ public partial class PlayerController : CharacterBody2D
     private void PerformMelee()
     {
         var melee = GameCatalog.DefaultMelee;
+        bool canceledReload = _isReloading;
         _meleeCooldown = melee.Cooldown;
         _isReloading = false; // 战术快刀可瞬间打断换弹救场
         _muzzleFlash.Visible = false;
@@ -1063,8 +1195,24 @@ public partial class PlayerController : CharacterBody2D
 
         AudioManager.Instance?.PlaySfx("knife", 0.04f, -4.0f);
 
+        var swingCtx = new MeleeSwingContext
+        {
+            Player = this,
+            Facing = _facing,
+            CanceledReload = canceledReload
+        };
+        Relics?.OnMeleeSwing(swingCtx);
+
+        if (swingCtx.RequestLunge)
+        {
+            // M9 瞬步背刺：凌厉短距前冲！
+            _knockbackVel = new Vector2(_facing * 270f, 0f);
+        }
+
         // M9 军用匕首：高风险短距近战，拥有全游戏最高的暴击期望！
-        int baseDmg = melee.GetDamage(GameManager.Instance.Save.MeleeLevel);
+        int baseDmg = melee.GetDamage(GetEffectiveMeleeLevel());
+        float bonusCrit = Relics?.GetBonusCritChance() ?? 0f;
+        float critMult = Relics?.GetMeleeCritMultiplier(melee.CritMultiplier) ?? melee.CritMultiplier;
         bool hitAny = false;
         var enemies = GetTree().GetNodesInGroup("enemies");
         foreach (Node node in enemies)
@@ -1075,13 +1223,16 @@ public partial class PlayerController : CharacterBody2D
             float dy = MathF.Abs(enemy.GlobalPosition.Y - GlobalPosition.Y);
             if (signedDx >= -8f && signedDx <= melee.RangeX + enemy.HitRadiusX && dy <= melee.DepthToleranceY)
             {
-                bool isCrit = GD.Randf() < melee.CritChance;
-                int finalDmg = isCrit ? Mathf.RoundToInt(baseDmg * melee.CritMultiplier) : baseDmg;
+                bool isCrit = GD.Randf() < (melee.CritChance + bonusCrit);
+                int finalDmg = isCrit ? Math.Max(baseDmg + 1, Mathf.RoundToInt(baseDmg * critMult)) : baseDmg;
                 Vector2 kb = new Vector2(_facing, 0f) * melee.KnockbackForce;
                 enemy.ReceiveHit(finalDmg, kb, isMelee: true, isCrit: isCrit);
                 hitAny = true;
                 if (isCrit)
+                {
                     _knifeHadCrit = true;
+                    Relics?.OnMeleeCrit(enemy, enemy.IsDead, this);
+                }
             }
         }
 
@@ -1103,7 +1254,14 @@ public partial class PlayerController : CharacterBody2D
 
     public void ReceiveHit(int damage, Vector2 knockback)
     {
-        if (IsDodgeInvincible) return;
+        if (IsDead || IsDodgeInvincible || _shieldGraceTimer > 0f || Health.IsInvincible) return;
+
+        if (Relics != null && Relics.OnPlayerIncomingDamage(this, ref damage, knockback))
+        {
+            _shieldGraceTimer = 0.55f;
+            return;
+        }
+
         if (!Health.TakeDamage(damage, knockback)) return;
 
         _knockbackVel = knockback;

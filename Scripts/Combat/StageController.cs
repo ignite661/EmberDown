@@ -36,6 +36,7 @@ public partial class StageController : Node2D
     private float _lockMinX;
     private float _lockMaxX;
     private readonly Queue<(string enemyId, bool bothSides, float interval)> _spawnQueue = new();
+    private readonly AttackTokenPool _tokenPool = new();
     private float _spawnTimer;
     private int _aliveEnemies;
 
@@ -129,6 +130,8 @@ public partial class StageController : Node2D
             return;
         }
 
+        _tokenPool.Update(dt);
+
         // 波次刷怪调度
         if (_spawnQueue.Count > 0)
         {
@@ -162,6 +165,7 @@ public partial class StageController : Node2D
         _rightBarrier.Visible = true;
 
         _spawnQueue.Clear();
+        _tokenPool.Reset();
         foreach (var wave in enc.Waves)
         {
             for (int i = 0; i < wave.Count; i++)
@@ -182,7 +186,7 @@ public partial class StageController : Node2D
         float spawnX = spawnLeft ? _lockMinX - 24f : _lockMaxX + 24f;
         float spawnY = (float)GD.RandRange(WalkMinY + 14f, WalkMaxY - 14f);
 
-        var enemy = new EnemyController { GlobalPosition = new Vector2(spawnX, spawnY) };
+        var enemy = new EnemyController { GlobalPosition = new Vector2(spawnX, spawnY), TokenPool = _tokenPool };
         enemy.Initialize(
             data,
             Stage.EnemyHpMultiplier,

@@ -28,8 +28,8 @@ public partial class GameManager : Node
         LoadGame();
     }
 
-    public int GetPlayerMaxHp() => 100 + Math.Max(0, Save.PlayerHpLevel - 1) * 20;
-    public int GetHpUpgradeCost() => 60 + Math.Max(0, Save.PlayerHpLevel - 1) * 45;
+    public int GetPlayerMaxHp() => 6 + Math.Max(0, Save.PlayerHpLevel - 1);
+    public int GetHpUpgradeCost() => 12 + Math.Max(0, Save.PlayerHpLevel - 1) * 8;
 
     public bool IsGunUnlocked(string gunId) => Save.UnlockedGunIds.Contains(gunId);
 
