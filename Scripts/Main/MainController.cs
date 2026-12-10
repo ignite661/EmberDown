@@ -70,12 +70,12 @@ public partial class MainController : Node
         }
     }
 
-    private void ShowTitle()
+    private void ShowTitle(bool startExpanded = false)
     {
         ClearActiveView();
         var layer = new CanvasLayer { Name = "TitleScreenLayer" };
         AddChild(layer);
-        var titleUi = new TitleScreenUi();
+        var titleUi = new TitleScreenUi { StartExpanded = startExpanded };
         titleUi.RequestEnterCharacterSelect += ShowHub;
         layer.AddChild(titleUi);
         _activeView = layer;
@@ -87,7 +87,7 @@ public partial class MainController : Node
         var layer = new CanvasLayer { Name = "CharacterSelectLayer" };
         AddChild(layer);
         var selectUi = new CharacterSelectUi();
-        selectUi.RequestReturnTitle += ShowTitle;
+        selectUi.RequestReturnTitle += () => ShowTitle(startExpanded: true);
         layer.AddChild(selectUi);
         _activeView = layer;
     }
