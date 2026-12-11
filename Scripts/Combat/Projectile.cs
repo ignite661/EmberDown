@@ -192,7 +192,10 @@ public partial class Projectile : Node2D
 
                 enemy.ReceiveHit(Damage, kb, _sourceWeaponId == "flame_wave", IsCrit);
                 if (IsCrit)
-                    _camera?.AddShake(2.8f);
+                {
+                    _camera?.TriggerHitstop(0.018f);
+                    _camera?.AddDirectionalKick(dir, 2.4f);
+                }
                 SpawnImpactSpark(new Vector2(GlobalPosition.X, GroundY - _muzzleHeight));
 
                 _relics?.OnBulletHit(new BulletHitContext

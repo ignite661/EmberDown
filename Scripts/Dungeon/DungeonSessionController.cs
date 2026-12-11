@@ -23,6 +23,8 @@ public partial class DungeonSessionController : Node2D
     [Signal] public delegate void CoinsChangedEventHandler(int runCoins);
     [Signal] public delegate void BannerMessageEventHandler(string message, float duration);
     [Signal] public delegate void RoomChangedEventHandler(string roomLabel, int clearedCount, int totalCount);
+    [Signal] public delegate void FloorChangedEventHandler(string floorTitle, int subFloor, int totalRooms);
+    [Signal] public delegate void BossEncounterChangedEventHandler(EnemyController boss);
     [Signal] public delegate void RunEndedEventHandler(bool victory, int runCoins, int bonusCoins);
 
     public DungeonFloorData Floor { get; private set; }
@@ -31,6 +33,11 @@ public partial class DungeonSessionController : Node2D
     public StageCamera Camera { get; private set; }
     public Node2D WorldEntities { get; private set; }
     public RelicRuntime Relics { get; private set; }
+    public int CurrentSubFloor { get; private set; } = 1;
+    public int RunCoins { get; private set; }
+    public int TotalRunKills { get; private set; }
+
+    private int _runSeed;
 
     private const float WalkMinY = 126f;
     private const float WalkMaxY = 338f;
@@ -89,8 +96,13 @@ public partial class DungeonSessionController : Node2D
 
     public void StartNewRun(int? seed = null)
     {
-        Floor = DungeonFloorGenerator.GenerateAct1Floor(seed);
-        Relics = new RelicRuntime(Floor.Seed);
+        _runSeed = seed ?? (int)(DateTime.UtcNow.Ticks & 0x7FFFFFFF);
+        CurrentSubFloor = 1;
+        RunCoins = 0;
+        TotalRunKills = 0;
+
+        Floor = DungeonFloorGenerator.GenerateFloor(FloorBlueprint.CreateAct1Floor(CurrentSubFloor), _runSeed);
+        Relics = new RelicRuntime(_runSeed);
 
         Camera = new StageCamera
         {
@@ -112,12 +124,11 @@ public partial class DungeonSessionController : Node2D
 
         Relics.CombatRoot = WorldEntities;
         Relics.Camera = Camera;
-        Relics.GetCurrentCoins = () => Floor.RunCoins;
+        Relics.GetCurrentCoins = () => RunCoins;
         Relics.OnDropCoinsPenalty = loss =>
         {
             if (loss <= 0) return;
-            Floor.RunCoins = Math.Max(0, Floor.RunCoins - loss);
-            EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
+            AddRunCoins(-loss);
         };
 
         Player = new PlayerController
@@ -144,6 +155,48 @@ public partial class DungeonSessionController : Node2D
         _minimap.Bind(Floor, Floor.StartPos);
 
         EnterRoom(Floor.StartPos, DoorDirection.None);
+    }
+
+    private void AddRunCoins(int delta)
+    {
+        RunCoins = Math.Max(0, RunCoins + delta);
+        if (Floor != null) Floor.RunCoins = RunCoins;
+        EmitSignal(SignalName.CoinsChanged, RunCoins);
+    }
+
+    private bool TrySpendRunCoins(int cost)
+    {
+        if (RunCoins < cost) return false;
+        AddRunCoins(-cost);
+        return true;
+    }
+
+    private void DescendToNextFloor()
+    {
+        if (_transitioning || _runFinished || CurrentSubFloor >= FloorBlueprint.Act1TotalFloors) return;
+        _transitioning = true;
+        Player.SetCombatInputEnabled(false);
+        AudioManager.Instance?.PlaySfx("stage_clear", 0.04f, -6f);
+
+        var tw = CreateTween();
+        tw.TweenProperty(_fadeRect, "color:a", 1f, 0.24f);
+        tw.TweenCallback(Callable.From(() =>
+        {
+            CurrentSubFloor++;
+            var bp = FloorBlueprint.CreateAct1Floor(CurrentSubFloor);
+            Floor = DungeonFloorGenerator.GenerateFloor(bp, _runSeed + CurrentSubFloor * 104729);
+            Floor.RunCoins = RunCoins;
+            _minimap?.Bind(Floor, Floor.StartPos);
+            EmitSignal(SignalName.FloorChanged, Floor.ActTitle, CurrentSubFloor, Floor.Rooms.Count);
+            EnterRoom(Floor.StartPos, DoorDirection.None);
+        }));
+        tw.TweenProperty(_fadeRect, "color:a", 0f, 0.28f);
+        tw.TweenCallback(Callable.From(() =>
+        {
+            _transitioning = false;
+            if (!_runFinished && Player != null && !Player.IsDead)
+                Player.SetCombatInputEnabled(true);
+        }));
     }
 
     private void BuildOverlays()
@@ -197,8 +250,9 @@ public partial class DungeonSessionController : Node2D
 
         // 清理上一房间的环境、门、残余子弹/尸体/预警（保留唯一主角！）
         ClearCurrentRoomObjects();
+        EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
 
-        _roomWidth = CurrentRoom.Type is RoomType.Boss or RoomType.Elite or RoomType.BloodTide ? 800f : 740f;
+        _roomWidth = CurrentRoom.Type is RoomType.Boss or RoomType.Elite or RoomType.BloodTide or RoomType.Descent ? 800f : 740f;
         Camera.Unlock();
         Camera.MinX = 320f;
         Camera.MaxX = MathF.Max(320f, _roomWidth - 320f);
@@ -211,8 +265,16 @@ public partial class DungeonSessionController : Node2D
             RoomType.Shop      => new Color(0.90f, 0.96f, 1.08f),
             RoomType.Event     => new Color(0.96f, 0.88f, 1.08f),
             RoomType.BloodTide => new Color(1.12f, 0.84f, 0.88f),
+            RoomType.Descent   => new Color(1.08f, 0.90f, 0.84f),
             RoomType.Boss      => new Color(1.10f, 0.82f, 0.84f),
-            _ => Colors.White
+            _ => CurrentSubFloor switch
+            {
+                2 => new Color(0.98f, 0.95f, 0.98f),
+                3 => new Color(1.03f, 0.92f, 0.94f),
+                4 => new Color(0.92f, 0.90f, 1.02f),
+                5 => new Color(1.06f, 0.86f, 0.88f),
+                _ => Colors.White
+            }
         };
 
         var env = new CemeteryEnvironment { Name = "CourtyardEnv" };
@@ -222,10 +284,11 @@ public partial class DungeonSessionController : Node2D
         // 生成四向实体哥特门
         BuildRoomDoors();
 
-        // 根据推开的门放置玩家入口站位
+        // 根据推开的门放置玩家入口站位（重置物理插值防止跨房瞬间拖影！）
         Player.SetWalkBounds(28f, _roomWidth - 28f, WalkMinY, WalkMaxY);
         Player.GlobalPosition = GetEntryPosition(enteredFromDoor);
-        Camera.GlobalPosition = new Vector2(Mathf.Clamp(Player.GlobalPosition.X, Camera.MinX, Camera.MaxX), Camera.FixedY);
+        Player.ResetPhysicsInterpolation();
+        Camera.SnapTo(new Vector2(Mathf.Clamp(Player.GlobalPosition.X, Camera.MinX, Camera.MaxX), Camera.FixedY));
         _doorGraceTimer = 0.55f;
 
         // 构建房间功能设施或开战
@@ -244,13 +307,20 @@ public partial class DungeonSessionController : Node2D
             BuildRoomFeatures();
 
             if (CurrentRoom.Type == RoomType.Start)
-                EmitSignal(SignalName.BannerMessage, "Act I · 血月墓园 — 推开哥特门探索地牢（Tab 地图传送）", 3.0f);
+            {
+                string floorBanner = CurrentSubFloor == 1
+                    ? $"{Floor.ActTitle} (1/5) — 推开哥特门探索地牢（Tab 地图传送）"
+                    : $"踏入 {Floor.ActTitle} ({CurrentSubFloor}/{FloorBlueprint.Act1TotalFloors})";
+                EmitSignal(SignalName.BannerMessage, floorBanner, CurrentSubFloor == 1 ? 3.0f : 2.2f);
+            }
             else
-                EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName}", 1.6f);
+            {
+                EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName}", 1.5f);
+            }
         }
 
         _minimap?.UpdateState(CurrentRoom.GridPos, _inCombat);
-        EmitSignal(SignalName.RoomChanged, CurrentRoom.DisplayName, Floor.CountClearedRooms(), Floor.Rooms.Count);
+        EmitSignal(SignalName.RoomChanged, $"{Floor.ActNumber}-{Floor.SubFloor} · {CurrentRoom.DisplayName}", Floor.CountClearedRooms(), Floor.Rooms.Count);
     }
 
     private Vector2 GetEntryPosition(DoorDirection enteredFromDoor)
@@ -394,14 +464,77 @@ public partial class DungeonSessionController : Node2D
 
             EmitSignal(SignalName.BannerMessage, "【Act I 关底】熔炉屠夫降临！", 2.8f);
         }
+        else if (CurrentRoom.Type == RoomType.Descent)
+        {
+            // 1-1 ~ 1-4 深渊守关房：随层数递进的守门猩红精英小队，清场升起深渊下潜传送门！
+            _isTimedRoom = false;
+            _tideTimerLabel.Visible = false;
+            _maxConcurrentEnemies = 6 + CurrentSubFloor;
+            _tokenPool.Configure(maxMelee: 2, maxRanged: 2, meleeStagger: 0.28f, rangedStagger: 0.42f);
+
+            string leadEnemy = CurrentSubFloor switch
+            {
+                1 => "zombie_melee",
+                2 => "hell_hound",
+                3 => "zombie_melee",
+                _ => "hell_hound"
+            };
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = leadEnemy,
+                StartTime = 0.45f, EndTime = 1.0f,
+                Interval = 10f, IntervalDecay = 0f, MinInterval = 10f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 40f, NextSpawnAt = 0.45f,
+                SpawnAsElite = true
+            });
+            if (CurrentSubFloor >= 3)
+            {
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "skeleton_ranged",
+                    StartTime = 3.8f, EndTime = 4.4f,
+                    Interval = 10f, IntervalDecay = 0f, MinInterval = 10f,
+                    MinCount = 1, MaxCount = 1, ClusterRadius = 50f, NextSpawnAt = 3.8f,
+                    SpawnAsElite = true
+                });
+            }
+
+            float guardEnd = 8.5f + CurrentSubFloor * 2.2f;
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "zombie_melee",
+                StartTime = 1.0f, EndTime = guardEnd,
+                Interval = 4.4f - CurrentSubFloor * 0.25f, IntervalDecay = 0.16f, MinInterval = 2.6f,
+                MinCount = 2, MaxCount = CurrentSubFloor >= 3 ? 3 : 2, ClusterRadius = 52f, NextSpawnAt = 1.0f
+            });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "skeleton_ranged",
+                StartTime = 2.6f, EndTime = guardEnd,
+                Interval = 6.2f - CurrentSubFloor * 0.30f, IntervalDecay = 0.18f, MinInterval = 4.0f,
+                MinCount = 1, MaxCount = CurrentSubFloor >= 4 ? 2 : 1, ClusterRadius = 135f, NextSpawnAt = 2.6f
+            });
+            if (CurrentSubFloor >= 2)
+            {
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "hell_hound",
+                    StartTime = 4.2f, EndTime = guardEnd,
+                    Interval = 6.0f - CurrentSubFloor * 0.25f, IntervalDecay = 0.20f, MinInterval = 3.8f,
+                    MinCount = 1, MaxCount = CurrentSubFloor >= 4 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 4.2f
+                });
+            }
+
+            EmitSignal(SignalName.BannerMessage, $"深渊守关！击败 {Floor.ActNumber}-{Floor.SubFloor} 守门魔物开启下潜之门！", 2.4f);
+        }
         else if (CurrentRoom.Type == RoomType.Elite)
         {
             _isTimedRoom = false;
             _tideTimerLabel.Visible = false;
-            _maxConcurrentEnemies = 8;
+            _maxConcurrentEnemies = 7 + Math.Min(3, CurrentSubFloor / 2);
             _tokenPool.Configure(maxMelee: 2, maxRanged: 2, meleeStagger: 0.25f, rangedStagger: 0.40f);
 
-            // 猩红狂化精英领队（高血量 + 猩红气场 + 1.75x 丰厚掉金）
+            // 猩红狂化精英领队（高血量 + 猩红气场 + 丰厚掉金）
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "hell_hound",
@@ -422,67 +555,68 @@ public partial class DungeonSessionController : Node2D
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "zombie_melee",
-                StartTime = 1.2f, EndTime = 15.5f,
-                Interval = 4.8f, IntervalDecay = 0.2f, MinInterval = 3.4f,
+                StartTime = 1.2f, EndTime = 13.5f + CurrentSubFloor * 1.2f,
+                Interval = 4.6f, IntervalDecay = 0.2f, MinInterval = 3.2f,
                 MinCount = 2, MaxCount = 3, ClusterRadius = 52f, NextSpawnAt = 1.2f
             });
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "skeleton_ranged",
-                StartTime = 2.4f, EndTime = 16.0f,
-                Interval = 6.2f, IntervalDecay = 0.2f, MinInterval = 4.6f,
+                StartTime = 2.4f, EndTime = 14.0f + CurrentSubFloor * 1.2f,
+                Interval = 6.0f, IntervalDecay = 0.2f, MinInterval = 4.2f,
                 MinCount = 1, MaxCount = 2, ClusterRadius = 150f, NextSpawnAt = 2.4f
             });
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "hell_hound",
-                StartTime = 7.0f, EndTime = 15.0f,
-                Interval = 6.0f, IntervalDecay = 0.2f, MinInterval = 4.5f,
-                MinCount = 1, MaxCount = 2, ClusterRadius = 95f, NextSpawnAt = 7.0f
+                StartTime = 6.8f, EndTime = 13.5f + CurrentSubFloor * 1.2f,
+                Interval = 5.8f, IntervalDecay = 0.2f, MinInterval = 4.0f,
+                MinCount = 1, MaxCount = 2, ClusterRadius = 95f, NextSpawnAt = 6.8f
             });
 
             EmitSignal(SignalName.BannerMessage, "猩红死斗！狂化精英小队来袭！", 2.2f);
         }
         else
         {
-            // 普通清剿战斗房（按深度平稳抬升节奏：Depth 1 暖手 -> Depth 2 冥犬登场 -> Depth 3+ 三兵种协同）
+            // 普通清剿战斗房（按层数与深度平滑抬升：1-1 轻松暖手 -> 1-2 冥犬入场 -> 1-4/1-5 高压三兵种协同）
             _isTimedRoom = false;
             _tideTimerLabel.Visible = false;
-            _maxConcurrentEnemies = depth >= 3 ? 8 : 7;
+            int tier = CurrentSubFloor + (depth >= 3 ? 1 : 0);
+            _maxConcurrentEnemies = Math.Clamp(5 + tier, 6, 10);
             _tokenPool.Configure(maxMelee: 2, maxRanged: 2, meleeStagger: 0.30f, rangedStagger: 0.45f);
 
-            float endT = 9.5f + depth * 2.4f;
+            float endT = 7.5f + CurrentSubFloor * 1.6f + depth * 1.4f;
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "zombie_melee",
                 StartTime = 0.35f, EndTime = endT,
-                Interval = 3.9f, IntervalDecay = 0.16f, MinInterval = 2.4f,
-                MinCount = 2, MaxCount = depth >= 2 ? 3 : 2, ClusterRadius = 48f, NextSpawnAt = 0.35f
+                Interval = MathF.Max(2.6f, 4.1f - CurrentSubFloor * 0.22f), IntervalDecay = 0.16f, MinInterval = 2.2f,
+                MinCount = 2, MaxCount = tier >= 3 ? 3 : 2, ClusterRadius = 48f, NextSpawnAt = 0.35f
             });
 
-            if (depth >= 1)
+            if (CurrentSubFloor >= 1 && (depth >= 2 || CurrentSubFloor >= 2))
             {
                 _tracks.Add(new ActiveTrack
                 {
                     EnemyId = "skeleton_ranged",
-                    StartTime = 2.4f, EndTime = endT,
-                    Interval = 6.4f, IntervalDecay = 0.20f, MinInterval = 4.4f,
-                    MinCount = 1, MaxCount = depth >= 3 ? 2 : 1, ClusterRadius = 125f, NextSpawnAt = 2.4f
+                    StartTime = 2.2f, EndTime = endT,
+                    Interval = MathF.Max(4.2f, 6.5f - CurrentSubFloor * 0.32f), IntervalDecay = 0.20f, MinInterval = 3.8f,
+                    MinCount = 1, MaxCount = tier >= 4 ? 2 : 1, ClusterRadius = 125f, NextSpawnAt = 2.2f
                 });
             }
 
-            if (depth >= 2)
+            if (CurrentSubFloor >= 2 || depth >= 3)
             {
                 _tracks.Add(new ActiveTrack
                 {
                     EnemyId = "hell_hound",
-                    StartTime = 4.0f, EndTime = endT,
-                    Interval = 6.5f, IntervalDecay = 0.22f, MinInterval = 4.2f,
-                    MinCount = 1, MaxCount = depth >= 4 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 4.0f
+                    StartTime = 3.6f, EndTime = endT,
+                    Interval = MathF.Max(4.0f, 6.6f - CurrentSubFloor * 0.35f), IntervalDecay = 0.22f, MinInterval = 3.6f,
+                    MinCount = 1, MaxCount = tier >= 5 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 3.6f
                 });
             }
 
-            EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName} — 肃清裂土魔物！", 1.8f);
+            EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName} — 肃清裂土魔物！", 1.7f);
         }
     }
 
@@ -613,14 +747,14 @@ public partial class DungeonSessionController : Node2D
 
         if (data.IsBoss)
         {
-            // 归一化数值：熔炉屠夫基础 80 HP × 1.25 = 100 HP（50 HP 触发二阶段熔炉过载），普攻 1 伤 / 冲锋 2 伤！
-            hpMult = 1.25f * Floor.FloorEnemyHpScale;
+            // 1-5 关底熔炉屠夫：基础 80 HP × 1.875 = 150 HP（75 HP 触发二阶段熔炉过载 + 冲锋火球！），普攻 1 / 冲锋 2
+            hpMult = 1.875f;
             dmgMult = 1.0f;
         }
         else
         {
-            float depthHp = 1.0f + depthStep * 0.08f;
-            float roomMult = asElite ? 1.60f : 1.0f;
+            float depthHp = 1.0f + depthStep * 0.05f;
+            float roomMult = asElite ? 1.55f : 1.0f;
             hpMult = depthHp * roomMult * Floor.FloorEnemyHpScale;
             dmgMult = 1.0f; // 严格归一化：所有常规与精英伤害恒定为 1 滴血！
         }
@@ -643,12 +777,15 @@ public partial class DungeonSessionController : Node2D
         enemy.EnemyDied += OnEnemyDied;
         WorldEntities.AddChild(enemy);
         _aliveEnemies++;
+        if (data.IsBoss)
+            EmitSignal(SignalName.BossEncounterChanged, enemy);
     }
 
     private void OnEnemyDied(EnemyController enemy)
     {
         _aliveEnemies = Math.Max(0, _aliveEnemies - 1);
         Floor.TotalKills++;
+        TotalRunKills++;
         Relics?.OnEnemyKilled(enemy, Player);
     }
 
@@ -696,13 +833,22 @@ public partial class DungeonSessionController : Node2D
         if (CurrentRoom.Type == RoomType.Boss)
         {
             _runFinished = true;
+            EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
             Player?.SetCombatInputEnabled(false);
             AudioManager.Instance?.PlaySfx("stage_clear", 0f, -4f);
-            int bonus = 20;
-            GameManager.Instance?.CompleteStage(1, Floor.RunCoins, victory: true);
-            EmitSignal(SignalName.BannerMessage, "熔炉屠夫伏诛！Act I · 血月地狱通关！", 3.0f);
-            EmitSignal(SignalName.RunEnded, true, Floor.RunCoins, bonus);
+            int bonus = 25;
+            GameManager.Instance?.CompleteStage(1, RunCoins, victory: true);
+            EmitSignal(SignalName.BannerMessage, "熔炉屠夫伏诛！Act I 五层血月地狱全破！", 3.2f);
+            EmitSignal(SignalName.RunEnded, true, RunCoins, bonus);
             return;
+        }
+
+        if (CurrentRoom.Type == RoomType.Descent)
+        {
+            SpawnPickup(PickupType.Coin, 5, new Vector2(_roomWidth * 0.5f + 46f, 238f), magnet: true);
+            if (CurrentSubFloor % 2 == 0)
+                SpawnPickup(PickupType.Health, 1, new Vector2(_roomWidth * 0.5f - 46f, 238f), magnet: false);
+            BuildDescentPortal(new Vector2(_roomWidth * 0.5f, 224f));
         }
 
         if (CurrentRoom.Type == RoomType.Elite)
@@ -716,11 +862,15 @@ public partial class DungeonSessionController : Node2D
         SetDoorsUnlocked(true);
         Player.SetExplorationSpeedBoost(true);
         AudioManager.Instance?.PlaySfx("pickup", 0.04f, -6f);
-        EmitSignal(SignalName.BannerMessage, CurrentRoom.Type == RoomType.Elite
-            ? "猩红精英伏诛！拾取石台遗物（移速 +35%）"
-            : "庭院肃清！哥特门符文已点亮（移速 +35%）", 2.2f);
+        string clearMsg = CurrentRoom.Type switch
+        {
+            RoomType.Descent => $"守关肃清！深渊传送门已开启（按 E 下潜至 1-{CurrentSubFloor + 1}）",
+            RoomType.Elite => "猩红精英伏诛！拾取石台遗物（移速 +35%）",
+            _ => "庭院肃清！哥特门符文已点亮（移速 +35%）"
+        };
+        EmitSignal(SignalName.BannerMessage, clearMsg, 2.3f);
         _minimap?.UpdateState(CurrentRoom.GridPos, combatLocked: false);
-        EmitSignal(SignalName.RoomChanged, CurrentRoom.DisplayName, Floor.CountClearedRooms(), Floor.Rooms.Count);
+        EmitSignal(SignalName.RoomChanged, $"{Floor.ActNumber}-{Floor.SubFloor} · {CurrentRoom.DisplayName}", Floor.CountClearedRooms(), Floor.Rooms.Count);
     }
 
     private void SpawnPickup(PickupType type, int val, Vector2 pos, bool magnet)
@@ -750,6 +900,11 @@ public partial class DungeonSessionController : Node2D
             case RoomType.Elite:
                 if (!CurrentRoom.EliteRewardClaimed)
                     BuildEliteRelicAltar(new Vector2(midX, midY));
+                break;
+
+            case RoomType.Descent:
+                if (CurrentSubFloor < FloorBlueprint.Act1TotalFloors)
+                    BuildDescentPortal(new Vector2(midX, midY));
                 break;
 
             case RoomType.Shop:
@@ -884,6 +1039,45 @@ public partial class DungeonSessionController : Node2D
                     },
                     onSkipped: () => EndModalInteraction());
             }
+        });
+    }
+
+    private void BuildDescentPortal(Vector2 pos)
+    {
+        var holder = new Node2D { Position = pos };
+        _roomVisualRoot.AddChild(holder);
+
+        // 深渊石环 + 炽橙漩涡占位传送门（可先回头逛完本层再按 E 下潜！）
+        holder.AddChild(new ColorRect { Position = new Vector2(-26, -8), Size = new Vector2(52, 18), Color = new Color("#1c142a") });
+        holder.AddChild(new ColorRect { Position = new Vector2(-22, -5), Size = new Vector2(44, 12), Color = new Color("#3c233a") });
+        var vortex = new ColorRect { Position = new Vector2(-16, -3), Size = new Vector2(32, 8), Color = new Color("#ff7e29", 0.88f) };
+        holder.AddChild(vortex);
+
+        var beam = new ColorRect { Position = new Vector2(-12, -48), Size = new Vector2(24, 46), Color = new Color("#ff922b", 0.22f) };
+        holder.AddChild(beam);
+
+        var nextBp = FloorBlueprint.CreateAct1Floor(CurrentSubFloor + 1);
+        var tag = new Label
+        {
+            Text = $"▼ 深渊入口 · {nextBp.Title}",
+            Position = new Vector2(-84, -64),
+            Size = new Vector2(168, 16),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        GothicUiTheme.StyleLabel(tag, 10, new Color("#ffd166"), 2);
+        holder.AddChild(tag);
+
+        var tw = vortex.CreateTween().SetLoops();
+        tw.TweenProperty(vortex, "modulate:a", 0.45f, 0.55f);
+        tw.TweenProperty(vortex, "modulate:a", 1.0f, 0.55f);
+
+        _interactables.Add(new InteractiveProp
+        {
+            Visual = holder,
+            Position = pos,
+            PromptText = $"[E] 踏入深渊传送门 → 前往 {nextBp.Title}",
+            CanUse = () => !_transitioning && CurrentSubFloor < FloorBlueprint.Act1TotalFloors,
+            OnInteract = DescendToNextFloor
         });
     }
 
@@ -1056,14 +1250,12 @@ public partial class DungeonSessionController : Node2D
             CanUse = () => !CurrentRoom.PurchasedShopIndices.Contains(idx),
             OnInteract = () =>
             {
-                if (Floor.RunCoins < cost)
+                if (!TrySpendRunCoins(cost))
                 {
                     AudioManager.Instance?.PlaySfx("empty_click", 0.04f, -6f);
                     FloatingText.Spawn(WorldEntities, pos + new Vector2(0, -24), "金币不足！", new Color("#ff4d6d"), 11);
                     return;
                 }
-                Floor.RunCoins -= cost;
-                EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
                 CurrentRoom.PurchasedShopIndices.Add(idx);
                 itemBox.Color = new Color("#363042", 0.4f);
                 glyphLbl.Text = "×";
@@ -1125,11 +1317,11 @@ public partial class DungeonSessionController : Node2D
         return (eventId, optIdx) switch
         {
             ("blood_confessional", 0) => Player.Health.CurrentHp > 1,
-            ("blood_confessional", 1) => Floor.RunCoins >= 8,
+            ("blood_confessional", 1) => RunCoins >= 8,
             ("nameless_pilgrim", 0) => Player.Health.MaxHp > 2,
-            ("scale_of_greed", 0) => Floor.RunCoins >= 8,
+            ("scale_of_greed", 0) => RunCoins >= 8,
             ("scale_of_greed", 1) => Player.Health.CurrentHp > 1,
-            ("dying_candelabra", 1) => Floor.RunCoins >= 10,
+            ("dying_candelabra", 1) => RunCoins >= 10,
             ("inverted_mirror", 1) => Player.Health.CurrentHp > 1,
             _ => true
         };
@@ -1158,8 +1350,7 @@ public partial class DungeonSessionController : Node2D
                 }
                 if (optIdx == 1)
                 {
-                    Floor.RunCoins -= 8;
-                    EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
+                    TrySpendRunCoins(8);
                     int h = Player.Health.Heal(2);
                     Player.RefillAmmo(999);
                     AudioManager.Instance?.PlaySfx("pickup", 0.04f, -5f);
@@ -1212,8 +1403,7 @@ public partial class DungeonSessionController : Node2D
             case "scale_of_greed":
                 if (optIdx == 0)
                 {
-                    Floor.RunCoins -= 8;
-                    EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
+                    TrySpendRunCoins(8);
                     if (GD.Randf() < 0.70f)
                     {
                         OnCoinPicked(22);
@@ -1242,8 +1432,7 @@ public partial class DungeonSessionController : Node2D
                 }
                 if (optIdx == 1)
                 {
-                    Floor.RunCoins -= 10;
-                    EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
+                    TrySpendRunCoins(10);
                     Player.Health.IncreaseMaxHp(1, healGained: true);
                     Player.Health.Heal(Player.Health.MaxHp);
                     AudioManager.Instance?.PlaySfx("pickup", 0.04f, -4f);
@@ -1394,8 +1583,7 @@ public partial class DungeonSessionController : Node2D
 
     private void OnCoinPicked(int amount)
     {
-        Floor.RunCoins += amount;
-        EmitSignal(SignalName.CoinsChanged, Floor.RunCoins);
+        AddRunCoins(amount);
     }
 
     private void OnPlayerDied()
@@ -1404,8 +1592,9 @@ public partial class DungeonSessionController : Node2D
         _runFinished = true;
         _inCombat = false;
         _tideTimerLabel.Visible = false;
+        EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
         Player?.SetCombatInputEnabled(false);
-        GameManager.Instance?.CompleteStage(1, Floor.RunCoins, victory: false);
-        EmitSignal(SignalName.RunEnded, false, Floor.RunCoins, 0);
+        GameManager.Instance?.CompleteStage(1, RunCoins, victory: false);
+        EmitSignal(SignalName.RunEnded, false, RunCoins, 0);
     }
 }

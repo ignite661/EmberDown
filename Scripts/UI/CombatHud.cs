@@ -4,6 +4,7 @@ using EmberDown.Autoloads;
 using EmberDown.Combat;
 using EmberDown.Data;
 using EmberDown.Dungeon;
+using EmberDown.Enemy;
 using Godot;
 
 namespace EmberDown.UI;
@@ -31,9 +32,23 @@ public partial class CombatHud : CanvasLayer
     private Label _relicTooltipTitle;
     private Label _relicTooltipDesc;
     private RelicRuntime _boundRelics;
+    private DungeonSessionController _boundDungeon;
     private bool _boneShieldActive;
     private int _lastCurrentHp = 6;
     private int _lastMaxHp = 6;
+
+    // 受伤屏幕边缘血红瞬闪 + 关底 Boss 底部专属血条
+    private Panel _hurtVignette;
+    private float _hurtVignetteTimer;
+    private PanelContainer _bossBarPanel;
+    private Label _bossNameLabel;
+    private ColorRect _bossHpTrail;
+    private ColorRect _bossHpFill;
+    private Label _bossHpText;
+    private EnemyController _trackedBoss;
+    private float _bossHpRatio = 1f;
+    private float _bossTrailRatio = 1f;
+    private const float BossBarWidth = 256f;
 
     private Label _coinLabel;
 
@@ -77,7 +92,11 @@ public partial class CombatHud : CanvasLayer
         BuildZoneDots(stage.Stage.Encounters.Count);
 
         stage.Player.Health.HealthChanged += OnHealthChanged;
-        stage.Player.Health.Damaged += (_, _) => _avatarHurtTimer = 0.28f;
+        stage.Player.Health.Damaged += (_, _) =>
+        {
+            _avatarHurtTimer = 0.28f;
+            _hurtVignetteTimer = 0.26f;
+        };
         stage.Player.StatusHint += OnStatusHint;
 
         stage.CoinsChanged += OnCoinsChanged;
@@ -93,13 +112,18 @@ public partial class CombatHud : CanvasLayer
     public void BindDungeon(DungeonSessionController dungeon)
     {
         _isDungeonMode = true;
+        _boundDungeon = dungeon;
         _stageNumber = 1;
-        _stageLabel.Text = dungeon.CurrentRoom?.DisplayName ?? "余烬入口";
-        _coinLabel.Text = $"{dungeon.Floor.RunCoins} G";
+        _stageLabel.Text = $"{dungeon.Floor.ActNumber}-{dungeon.Floor.SubFloor} · {dungeon.CurrentRoom?.DisplayName ?? "余烬入口"}";
+        _coinLabel.Text = $"{dungeon.RunCoins} G";
         BuildZoneDots(Math.Min(10, dungeon.Floor.Rooms.Count));
 
         dungeon.Player.Health.HealthChanged += OnHealthChanged;
-        dungeon.Player.Health.Damaged += (_, _) => _avatarHurtTimer = 0.28f;
+        dungeon.Player.Health.Damaged += (_, _) =>
+        {
+            _avatarHurtTimer = 0.28f;
+            _hurtVignetteTimer = 0.28f;
+        };
         dungeon.Player.StatusHint += OnStatusHint;
 
         dungeon.CoinsChanged += OnCoinsChanged;
@@ -109,6 +133,11 @@ public partial class CombatHud : CanvasLayer
             _stageLabel.Text = roomLabel;
             OnProgressChanged(cleared, total);
         };
+        dungeon.FloorChanged += (_, _, totalRooms) =>
+        {
+            BuildZoneDots(Math.Min(10, totalRooms));
+        };
+        dungeon.BossEncounterChanged += OnBossEncounterChanged;
         dungeon.RunEnded += OnStageEnded;
 
         _boundRelics = dungeon.Relics;
@@ -354,6 +383,122 @@ public partial class CombatHud : CanvasLayer
         };
         GothicUiTheme.StyleLabel(_goLabel, 12, GothicUiTheme.TextGold, 3);
         _goBox.AddChild(_goLabel);
+
+        // ==================== 受伤红边瞬闪（6 滴血小数值下受击反馈一眼入魂！） ====================
+        _hurtVignette = new Panel
+        {
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _hurtVignette.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var hurtStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.85f, 0.08f, 0.14f, 0.14f),
+            BorderColor = new Color("#ff2244", 0.85f),
+            BorderWidthLeft = 5,
+            BorderWidthRight = 5,
+            BorderWidthTop = 5,
+            BorderWidthBottom = 5
+        };
+        _hurtVignette.AddThemeStyleboxOverride("panel", hurtStyle);
+        root.AddChild(_hurtVignette);
+
+        // ==================== 关底 Boss 专属血条 ====================
+        _bossBarPanel = new PanelContainer
+        {
+            Position = new Vector2(184, 316),
+            Size = new Vector2(BossBarWidth + 16f, 34f),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _bossBarPanel.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelGothic(8, 5));
+        root.AddChild(_bossBarPanel);
+
+        var bossCol = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        bossCol.AddThemeConstantOverride("separation", 3);
+        _bossBarPanel.AddChild(bossCol);
+
+        var bossHead = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        bossCol.AddChild(bossHead);
+
+        _bossNameLabel = new Label
+        {
+            Text = "熔炉屠夫",
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        GothicUiTheme.StyleLabel(_bossNameLabel, 10, new Color("#ff922b"), 2);
+        bossHead.AddChild(_bossNameLabel);
+
+        _bossHpText = new Label
+        {
+            Text = "150/150",
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        GothicUiTheme.StyleLabel(_bossHpText, 9, Colors.White, 2);
+        bossHead.AddChild(_bossHpText);
+
+        var bossTrack = new ColorRect
+        {
+            CustomMinimumSize = new Vector2(BossBarWidth, 8f),
+            Color = new Color("#120c1a"),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        bossCol.AddChild(bossTrack);
+
+        _bossHpTrail = new ColorRect
+        {
+            Position = new Vector2(1f, 1f),
+            Size = new Vector2(BossBarWidth - 2f, 6f),
+            Color = new Color("#ffd447"),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        bossTrack.AddChild(_bossHpTrail);
+
+        _bossHpFill = new ColorRect
+        {
+            Position = new Vector2(1f, 1f),
+            Size = new Vector2(BossBarWidth - 2f, 6f),
+            Color = new Color("#e63946"),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        bossTrack.AddChild(_bossHpFill);
+    }
+
+    private void OnBossEncounterChanged(EnemyController boss)
+    {
+        _trackedBoss = boss;
+        if (_bossBarPanel == null) return;
+        if (boss == null || !GodotObject.IsInstanceValid(boss) || boss.IsDead)
+        {
+            _bossBarPanel.Visible = false;
+            return;
+        }
+        _bossBarPanel.Visible = true;
+        _bossHpRatio = 1f;
+        _bossTrailRatio = 1f;
+        RefreshBossBar();
+    }
+
+    private void RefreshBossBar()
+    {
+        if (_trackedBoss == null || !GodotObject.IsInstanceValid(_trackedBoss) || _trackedBoss.IsDead || _trackedBoss.Health == null)
+        {
+            if (_bossBarPanel != null) _bossBarPanel.Visible = false;
+            _trackedBoss = null;
+            return;
+        }
+
+        int cur = _trackedBoss.Health.CurrentHp;
+        int max = _trackedBoss.Health.MaxHp;
+        _bossHpRatio = max > 0 ? Mathf.Clamp((float)cur / max, 0f, 1f) : 0f;
+        _bossHpFill.Size = new Vector2((BossBarWidth - 2f) * _bossHpRatio, 6f);
+        _bossHpText.Text = $"{cur}/{max}";
+
+        bool p2 = _trackedBoss.IsBossPhaseTwo;
+        _bossNameLabel.Text = p2 ? "◆ 熔炉屠夫 · 熔炉过载 ◆" : "◆ 熔炉屠夫 ◆";
+        _bossNameLabel.AddThemeColorOverride("font_color", p2 ? new Color("#ff2244") : new Color("#ff922b"));
+        _bossHpFill.Color = p2 ? new Color("#ff2244") : new Color("#e63946");
     }
 
     private void BuildZoneDots(int count)
@@ -457,6 +602,23 @@ public partial class CombatHud : CanvasLayer
         {
             _avatarHurtTimer -= dt;
             _avatarIcon.Modulate = _avatarHurtTimer > 0f ? new Color(1.4f, 0.45f, 0.45f) : Colors.White;
+        }
+
+        if (_hurtVignetteTimer > 0f && _hurtVignette != null)
+        {
+            _hurtVignetteTimer = MathF.Max(0f, _hurtVignetteTimer - dt);
+            _hurtVignette.Visible = _hurtVignetteTimer > 0f;
+            _hurtVignette.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_hurtVignetteTimer / 0.28f, 0f, 1f));
+        }
+
+        if (_trackedBoss != null && _bossBarPanel != null && _bossBarPanel.Visible)
+        {
+            RefreshBossBar();
+            if (_bossTrailRatio > _bossHpRatio)
+                _bossTrailRatio = MathF.Max(_bossHpRatio, _bossTrailRatio - dt * 0.45f);
+            else
+                _bossTrailRatio = _bossHpRatio;
+            _bossHpTrail.Size = new Vector2((BossBarWidth - 2f) * _bossTrailRatio, 6f);
         }
 
         if (_bannerTimer > 0f)
@@ -662,12 +824,15 @@ public partial class CombatHud : CanvasLayer
         _resultTitle.AddThemeColorOverride("font_color", victory ? GothicUiTheme.TextGold : GothicUiTheme.TextCrimson);
 
         int totalGain = stageCoins + clearBonus;
+        string progressLine = _boundDungeon != null
+            ? $"抵达层级：1-{_boundDungeon.CurrentSubFloor}/{FloorBlueprint.Act1TotalFloors}   ·   击杀魔物：{_boundDungeon.TotalRunKills}\n"
+            : "";
         string buildLine = _boundRelics != null
             ? $"\n本局构筑：遗物 {_boundRelics.OwnedRelicIds.Count} 件   ·   武器质变 {_boundRelics.WeaponMods.Count} 项"
             : "";
         _resultDetail.Text = victory
-            ? $"拾取金币：{stageCoins} G   ·   通关赏金：+{clearBonus} G\n总计获得：+{totalGain} G{buildLine}"
-            : $"本场拾取：{stageCoins} G{buildLine}\n整理装备，再度启程。";
+            ? $"{progressLine}拾取金币：{stageCoins} G   ·   通关赏金：+{clearBonus} G\n总计获得：+{totalGain} G{buildLine}"
+            : $"{progressLine}本场拾取：{stageCoins} G{buildLine}\n整理装备，再度启程。";
 
         _nextStageBtn.Visible = !_isDungeonMode && victory && _stageNumber < GameCatalog.Stages.Count;
     }

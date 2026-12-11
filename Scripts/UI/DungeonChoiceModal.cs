@@ -309,11 +309,13 @@ public partial class DungeonChoiceModal : CanvasLayer
             int keyNum = i + 1;
             bool isEquipped = relics.GetWeaponMod(weaponId) == mod.Id;
 
+            int curLv = weaponId == "knife" ? player.GetEffectiveMeleeLevel() : player.GetEffectiveGunLevel(weaponId);
             Action apply = () =>
             {
                 int newLv = weaponId == "knife"
                     ? player.UpgradeMeleeInRun(1)
                     : player.UpgradeGunInRun(weaponId, 1);
+                player.RefillAmmo(45);
                 relics.SetWeaponMod(weaponId, mod.Id);
                 AudioManager.Instance?.PlaySfx("stage_clear", 0.05f, -5f);
                 Close();
@@ -326,7 +328,7 @@ public partial class DungeonChoiceModal : CanvasLayer
                 accent: mod.AccentColor,
                 title: isEquipped ? $"{mod.DisplayName}（已装备）" : mod.DisplayName,
                 desc: $"{mod.ShortTag}\n\n{mod.Description}",
-                buttonText: $"[{keyNum}] 铭刻此质变",
+                buttonText: isEquipped ? $"[{keyNum}] 强铸 Lv.{curLv + 1}（保留）" : $"[{keyNum}] 铭刻并升至 Lv.{curLv + 1}",
                 onClick: apply,
                 cardWidth: 214));
         }

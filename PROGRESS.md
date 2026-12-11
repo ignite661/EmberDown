@@ -1,7 +1,7 @@
 # EmberDown 开发进度、架构约定与未来规划总档案
 
-> 最后更新：2026-12-10 · 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素与 2D 像素吸附，默认窗口 `1280×720`，`F11` 全屏）
-> 项目路径：`d:\Godot\GodotProject\EmberDown` · 姐妹协作：星喵（架构/主程/管线）+ 夕娜（音频/协同实现）
+> 最后更新：2026-12-12（`v0.1.2-dev`）· 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素滤镜 + `physics_interpolation=true` 原生高刷平滑移动，默认窗口 `1280×720`，`F11` 全屏）
+> 项目路径：`d:\Godot\GodotProject\EmberDown` · GitHub：https://github.com/ignite661/EmberDown · 姐妹协作：星喵（架构/主程/管线）+ 夕娜（音频/协同实现）
 
 ---
 
@@ -40,7 +40,7 @@
 | 模块 | 完成度 | 关键路径与核心特性 |
 | :--- | :---: | :--- |
 | **工程骨架与数据存档** | 100% | `project.godot`、`EmberDown.csproj`、`Scenes/Main/Main.tscn`、`Scripts/Main/MainController.cs`（支持 `-- --stage=N` 直进关卡 + `F11` 全屏）、`Scripts/Data/{CharacterData,GunData,MeleeData,EnemyData,StageData,PlayerSaveData,GameCatalog}.cs`、`Scripts/Autoloads/GameManager.cs` |
-| **32-bit 自机双层挂点与战术翻滚** | 100% | `Scripts/Player/PlayerController.cs` + `Assets/Sprites/Player/Rig/`：素体（`hero_body_idle6.png` 6 帧、`hero_body_run8.png` 8 帧、`hero_body_roll6.png` 6 帧战术翻滚）+ 肩膀挂点（`arm_pistol.png`、`arm_m4a1.png`、`arm_knife_slash_3f.png`），含后坐、换弹压枪、快刀断换、`Shift` 战术翻滚（`0.34s` 非等距帧率 + `0.195s` 严格无敌可滚穿弹幕 + `1.15s` 冷却 + 残影 + 起落尘烟）与贴身脚下弹药/换弹/冷却微条 + 头顶切枪名 |
+| **32-bit 自机动作状态机与动捕驱动 2D 管线（Ash v3.1 定版）** | 100% | `Scripts/Player/PlayerController.cs` + `Assets/Sprites/Player/Rig/` + `Tools/build_hero_v3.py` + `Tools/pixel3d_pipeline/extract_fbx_pose2d.py`：保留原画级 32-bit 颜值，实装完整动作状态机（`Idle8` 8 帧战术呼吸、`RunStart2` 2 帧爆发起步、`Run8` Mixamo 真人动捕 2D 骨骼驱动 25°–28.5° 大跨步疾驰、`RunStop5` 5 帧 340ms 丝滑急停刹车+红围巾翻越回折、`Hurt2` 2 帧后仰、`Roll6` 6 帧严格无敌翻滚）；双持枪姿态自动切换（纯奔跑士兵 76 式低姿斜抱 `arm_m4a1_sprint` / `arm_pistol_sprint` 且肩甲大臂死锁肩窝 ↔ 开火 0 延迟瞬切平端稳射）；全身 6 帧二段连斩（`hero_slash_combo1_6f` 正手斜下重斩 ↔ `hero_slash_combo2_6f` 反手上撩连斩，手绘像素 Smear + F3–F5 独立可取消收刀 + 命中 F1 Smear 定格卡肉）；克制渐隐 4×3 细石脚尘 + 120ms 动作输入缓冲 + 脚下弹药/换弹/翻滚微条 + 头顶切枪名 |
 | **极简主菜单、选人界面、字体与暂停菜单** | 100% | `Scripts/UI/{TitleScreenUi,CharacterSelectUi,GothicUiTheme,CombatHud,PauseOverlay}.cs`：全屏哥特极简主菜单（`Cinzel Bold` 雕版大标题 + 血月燃烧火盆/支持热插拔 `poster_title.png` + `Assets/Audio/Music/title_bgm.{ogg\|wav\|mp3}` BGM 自动循环淡入 + 内嵌音量滑块）→ 杀戮尖塔 2 风选人界面（已实装 **灰烬 `poster_ash.png`** 与 **剑士 `poster_swordsman.png`** 实体丙烯海报 + 原生分辨率 UV 呼吸/披风微风着色器 + 双层加色发光余烬/星尘粒子）+ 全局升级 **霞鹜文楷 Medium + Cinzel Bold**（像素符号 Fallback）；战斗 HUD 彻底去底部大框；`Esc` 随时呼出暂停菜单 |
 | **72×36 军械图鉴与角色徽章图标** | 100% | `Assets/Sprites/UI/{icon_knife,icon_pistol,icon_m4a1,icon_hero_avatar,icon_char_swordsman,icon_char_locked,icon_char_swordsman_w1~3}.png`（工具 `Tools/build_weapon_art.py` & `Tools/build_char_select_icons.py`） |
 | **Act I 血月墓道 & 2.5D 庭院环境** | 100% | `Scripts/Combat/CemeteryEnvironment.cs` + `Assets/Sprites/Environment/Cemetery/`：Godot 4.5 `Parallax2D` 血月/群山/荒冢 3 层视差、2.5D 裂纹墓道、哥特石像/枯树/墓碑、离线烘焙 `brazier_flame.res` 火焰 + 摇曳 `PointLight2D` + 飘浮余烬；新增 `BuildCourtyard` 宽阔庭院模式（纵向走位拓宽至 `212px`，自然石壁取代弹出铁栏杆） |
@@ -56,12 +56,17 @@
 1. **导出兼容性铁律**：严禁使用 `ProjectSettings.GlobalizePath("res://...")` 配合 `System.IO.File` / `Directory` 读取游戏内资产！所有贴图、字体、音频必须走 `ResourceLoader` / `Godot.FileAccess` / `Godot.DirAccess`（否则导出 `.pck` 发给别人会丢图丢音效）。
 2. **新增音频同步清单**：往 `Assets/Audio/Sfx/` 新增 `.wav` 文件时，**必须同步把文件名加入 `SfxFactory.cs` 的 `KnownWavFiles` 数组**（确保任意导出包 100% 零遗漏加载）。
 3. **离线烘焙零卡顿铁律**：绝对不要在游戏运行时挂载未烘焙的 `pixelfx` `PixelFx2D`（首帧会在 CPU 逐帧绘制导致开局卡 3 秒！）。所有 `pixelfx` 特效一律用临时脚本调 `Baker.bake()` + `Baker.save_sprite_frames()` 离线烘成 `Assets/Sprites/VFX/*.res`（`SpriteFrames`），运行时用 `AnimatedSprite2D` 零延迟播放；`export_presets.cfg` 已排除 `addons/pixelfx/*`。
-4. **双层挂点防组合爆炸**：新增武器挂点只需 2 张图——① `Assets/Sprites/Player/Rig/arm_<id>.png`（`96×96`，肩膀锚点在中心 `(48, 48)`）；② `Assets/Sprites/UI/icon_<id>.png`（`72×36` 高精军械侧视图）。无需改动通用素体 `hero_body_idle6/run8/roll6`！
+4. **2D 动捕骨骼驱动 + 双层挂点防组合爆炸（2026-12-12 正式定型，Phase 2「剑士」直接复用！）**：
+   - 新增远程武器挂点仅需 3 张图：① 平射臂 `arm_<id>.png`；② 低姿冲刺抱枪臂 `arm_<id>_sprint.png`（均 `96×96`，肩膀枢轴锁死中心 `(48, 48)`）；③ `72×36` 军械侧视图 `icon_<id>.png`。
+   - **大臂/肩甲防分离铁律**：分层手臂挂点必须 100% 死锁躯干真实肩窝 `sh_pos`，禁止让包含金属肩甲的手臂做大位移或 `> ±2°` 的大幅甩动（否则实机会出现“手臂和身体分离”的诡异感）。
+   - **近战/特技采用全身一体化精灵表**（如 `hero_slash_combo1_6f.png` / `hero_slash_combo2_6f.png`），进入全身动作时隐藏武器手臂层，配合 `Active / Cancellable Recovery` 黄金节奏与手绘硬边像素 Smear 涂抹帧。
+   - **Pillow 多帧 GIF 预览铁律**：多帧动态 GIF 必须拼接全帧构建一张全局 128 色 `MEDIANCUT` 主调色板并关闭抖动（`dither=NONE, optimize=False`），杜绝逐帧 `ADAPTIVE` 调色板错位花屏！
 5. **编译与工具路径**：
    - Godot 4.5.1 Mono：`D:\Godot\Godot_v4.5.1-stable_mono_win64\Godot_v4.5.1-stable_mono_win64_console.exe`（已装 `4.5.1.stable.mono` 官方导出模板）
    - Python（含 PIL / NumPy / SciPy）：`E:\ComfyUI_windows_portable\python_embeded\python.exe`
    - FFmpeg：`C:\Users\ffmpeg-8.1.1-essentials_build\bin\ffmpeg.exe`
    - Aseprite CLI：`D:\Pixel\Aseprite\Aseprite\aseprite.exe`
+   - Blender 5.2.4 LTS：`D:\soft\blender-5.2.4-windows-x64\blender.exe`（无头 `BLENDER_EEVEE` + `taa_render_samples=1` + `filter_size=0.01`，供 Mixamo `.fbx` 6 秒烘焙 2D 转描垫帧参考！）
    - 原始免费开源素材库备份：`d:\Godot\GodotProject\Assets\GothicVaniaCemetery\`、`d:\Godot\GodotProject\Assets\AudioPacks\`、`d:\Godot\GodotProject\Assets\pixelfx-godot\`。
    - 编译前若游戏正在运行请先调 `godot-toolkit_godot:stop_project`；新增图片/音频/`.res` 后必须跑一次无头 `--import`。
 
@@ -73,6 +78,11 @@
 - [x] **主菜单 (`TitleScreenUi.cs`) 广角《神曲》油画底图 + 2.5D 微动态 + 两段式点击归位**：
   - 已新建光辉系专属古典油画风景工作流 `EmberDown_IL_油画风景.json`（`WAI-Nsfw-Illustrious-17` + `ill\画风\oil.safetensors` + `DramaticLightingSlider` + `dpmpp_2m/karras` + `RealESRGAN_x2plus` 超分），并给 `EmberDown_Anima_正式版.json` 加装局内 `?` 奇遇插图 LoRA 槽 `anima-base-1-flat-color-v3.safetensors`（默认 BYPASS）；
   - 已定稿并全屏实装 4A 广角云海圣堂油画 `poster_title.png` + `DepthAnythingV2` 深度图 `poster_title_depth.png` + RGB 动效遮罩 `poster_title_mask.png`，跑通原生 GPU 2.5D 鼠标景深视差、双相火云/云海流动、十字圣光呼吸、熔岩明灭及两段式点击归位状态机。
+- [ ] **【高优美术专项】Act I 地图地板彻底重置（替换劣质紫砖）**：
+  - 现状痛点：`Assets/Sprites/Environment/Cemetery/road_25d_tile.png` 系早期代码生成的纯紫矩形+噪点砖，且原高仅 `188px` 在 `228px` 宽庭院中竖向平铺导致底部 `40px` 透视穿帮；
+  - 重置方向：改用真正的 32-bit 手绘暗黑墓园石板地表组合块 + 裂纹/青苔/残碑/血阵随机变体 + 墙根柔和暗角过渡。
+- [ ] **【后期氛围专项】枪口动态瞬光 + 持久战场留痕 + Foley 拟音**：
+  - 开枪 `0.05s` `PointLight2D` 暖光照明、当前房内持久留存弹壳/血迹/爆痕、踏步碎石与弹壳叮当拟音 + 轻度古墓石室混响。
 - [ ] **【后期专项】全游戏 UI 视觉重做 + 专属艺术 Logo 设计（去 AI 线条感！）**：
   - 专门设计独立的 **EmberDown 艺术标题 Logo**，替换当前纯文字临时标题；
   - 系统性重做主菜单与局内全部 UI 组件（彻底去除程序/AI 极简线条风，升级为定制手绘/哥特雕纹质感控件与按钮）；
@@ -90,7 +100,10 @@
 - [x] **Milestone 3 · 重局内机制质变构筑 & 全盘小数值归一化 (`RelicData` + `DungeonEventData` + `RelicRuntime` + `DungeonChoiceModal` + `CombatHud`)**：
   - **以撒式小数值归一化体系（2026-12-10 拍板落地）**：主角基础血量统一为 **灰烬 `6 HP` / 剑士 `5 HP`**（`CombatHud` 自动切换为分格红心血块 + 焦骨护盾格，`0.65s` 受击保护帧）；常规与精英攻击恒定 **`1` 滴血**，关底熔炉屠夫冲锋 **`2` 滴血**；武装基础伤害 `M4A1 = 2` / `USP-S = 3 (爆头 6)` / `M9 = 4 (暴击 7)`；怪物血量 `地狱冥犬 6` / `灰烬提灯灵 8` / `焦炭骸骨 10` / `熔炉屠夫 100 (50 HP 二阶段过载)`；经济全面归一化至 `1~2 G` 掉金、`5~6 G` 补给、`14~19 G` 遗物，所有数值一眼心算不膨胀！
   - **战斗事件钩子总线 (`RelicRuntime`) + 12 件质变遗物 + 6 项武器改造**：全部机制经由 `OnShoot / OnBulletHit / OnMagazineEmpty / OnMeleeSwing / OnMeleeCrit / OnDodgeStart / OnWeaponSwitched / OnEnemyKilled / OnPlayerIncomingDamage` 统一驱动，内置不重复抽池 + 同流派 **2.6× 命运共鸣槽（Synergy Bias）**；扩展 `Projectile` 原生支持穿透、跳弹圣钉折射、榴弹爆破、追踪弹片与烈焰剑气波；
-  - **四大功能房实装（占位块高效呈现，留待后期美术专项替换）**：金色圣坛 & 精英房通关必掉 **3 选 1 遗物**；余烬篝火支持 **休整回 3 HP + 满弹** 或 **余烬铸魂（强化 +1 级并直接解锁二选一武器质变）**；黑市地摊固定缓存 **2 件遗物 + 血瓶 + 弹药箱**；`?` 祭坛轮换 **5 个《神曲》碎片奇遇事件**；`CombatHud` 左上角新增紧凑遗物/改造微标栏（悬停看详情），并预留 `FloorBlueprint` 多层扩展接口（随时一键扩成 `1-1 → 1-2 → 1-3`）。
+  - **四大功能房实装（占位块高效呈现，留待后期美术专项替换）**：金色圣坛 & 精英房通关必掉 **3 选 1 遗物**；余烬篝火支持 **休整回 3 HP + 满弹** 或 **余烬铸魂（强化 +1 级并直接解锁二选一武器质变）**；黑市地摊固定缓存 **2 件遗物 + 血瓶 + 弹药箱**；`?` 祭坛轮换 **5 个《神曲》碎片奇遇事件**；`CombatHud` 左上角新增紧凑遗物/改造微标栏（悬停看详情）。
+- [x] **Milestone 3.5 · Act I 五小层深潜闭环（`1-1` → `1-5 熔炉屠夫`）与动作手感/数值精修（2026-12-11）**：
+  - **五小层递进蓝图 (`FloorBlueprint` + `DungeonFloorGenerator` + `DungeonSessionController`)**：`1-1 血月墓缘 (6房, 0.85×)` → `1-2 焦炭浅墓 (7房, 1.0×, 首座篝火+潮汐)` → `1-3 猩红回廊 (7房, 1.15×, 精英+黑市+宝箱)` → `1-4 死寂冥穴 (8房, 1.32×, 次座篝火+黑市+潮汐+精英)` → `1-5 熔炉深渊 (7房, 1.50× + 150 HP 关底熔炉屠夫)`；`1-1`~`1-4` 最远房间为 **`RoomType.Descent` 深渊守关房**，清完守关精英升起深渊传送门（可先回头搜刮再按 `E` 下潜，角色血量/弹药/金币/遗物/武器改造跨层 100% 继承）。
+  - **五大核心手感与可读性打磨**：`StageCamera` 改为随面朝平滑前瞻 `±34px`；`PlayerController` 新增 **120ms 翻滚/快刀/点射输入缓冲**、高响应起停加速、翻滚取消挥刀后摇与挥刀后半段提前接开枪、普通快刀 `22ms`/爆头 `18ms`/主角受击 `42ms` 微顿帧；`CombatHud` 实装**受伤红边瞬闪**、**熔炉屠夫专属底部血条（含二阶段过载变色）**与跨层房点刷新；`EnemyController` 新增全兵种头顶锐利 `!` 前摇预警、熔炉屠夫二阶段冲锋收尾双火球散射，以及匹配五小层节奏的 62% 小怪金币掉率曲线。
 
 ### Phase 2 · 第二可玩角色「剑士」与战斗体验打磨
 - [x] **枪械抛壳彩蛋 + 爆头鎏金火星环 + 地狱冥犬高速扑击 + `Esc` 暂停菜单与持久化音量滑块**。
@@ -125,7 +138,72 @@
 
 ---
 
-## 5. 2026-12-10 会话交接备忘（压缩上下文 / 新对话开局速览！）
+## 5. 2026-12-11 ~ 12-12 详尽交接总账（新窗口开局必读 · 已推送 `v0.1.2-dev`）
+
+> **新窗口快速接续提示**：本轮所有代码、精灵表、`.import` 及 `.aseprite` 工程均已 **0 警告 0 错误编译**、实机反复打磨验收并提交至 GitHub `origin/main`（标签 **`v0.1.2-dev`**）。新窗口直接按下方「5.4 明日精确优先顺序」推进即可，无需返工今日已定版内容！
+
+### 5.1 本轮四大核心战果（全部实机验证通过）
+
+#### ① Act I 五小层纵深地牢闭环（`1-1` → `1-5 熔炉屠夫`）
+- 修改文件：[DungeonTypes.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonTypes.cs)、[DungeonFloorGenerator.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonFloorGenerator.cs)、[DungeonSessionController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonSessionController.cs)、[DungeonMinimapHud.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/DungeonMinimapHud.cs)、[DungeonChoiceModal.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/DungeonChoiceModal.cs)。
+- **5 层递进蓝图 (`FloorBlueprint.CreateAct1Floor(1..5)`)**：
+  - `1-1 血月墓缘`（6 房，难度 `0.85×`）→ `1-2 焦炭浅墓`（7 房，`1.0×`，首座篝火+血月潮汐）→ `1-3 猩红回廊`（7 房，`1.15×`，精英+黑市+宝箱）→ `1-4 死寂冥穴`（8 房，`1.32×`，次座篝火+黑市+潮汐+精英）→ `1-5 熔炉深渊`（7 房，`1.50×` + `150 HP` 关底熔炉屠夫）。
+- **新增 `RoomType.Descent` 深渊守关房**：`1-1`～`1-4` 最远房间清剿守关精英后升起互动深渊传送门，允许玩家先 `Tab` 回头搜刮全层再主动按 `[E]` 下潜；跨层 100% 继承血量、弹药、金币、总击杀、遗物与武器改造。
+
+#### ② 引擎级高刷丝滑底座、输入缓冲与怪物脱僵演出
+- 修改文件：[project.godot](file:///d:/Godot/GodotProject/EmberDown/project.godot)、[StageCamera.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/StageCamera.cs)、[Projectile.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/Projectile.cs)、[EnemyController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/EnemyController.cs)、[CombatHud.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/CombatHud.cs)、[GameCatalog.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Data/GameCatalog.cs)。
+- **根治高刷屏微卡顿/楼梯跳动**：开启 `physics/common/physics_interpolation=true`，关闭 `snap_2d_transforms_to_pixel` / `snap_2d_vertices_to_pixel`（保持 `default_texture_filter=0 Nearest` 像素锐利）；`StageCamera` 迁入 `_PhysicsProcess` 锁步插值并加入面朝平滑前瞻 `±34px` 与切房 `ResetPhysicsInterpolation()`。
+- **战斗手感与可读性**：`PlayerController` 新增 **120ms 翻滚/快刀/点射输入缓冲**、倒退风筝反帧步频、普通快刀 `22ms`/爆头 `18ms`/主角受击 `42ms` 微顿帧；`CombatHud` 实装**主角受击红边瞬闪**与**熔炉屠夫专属底部 Boss 血条**；`EnemyController` 新增全兵种破土而出弹起+碎土、10px 防鬼畜转身死区、步态摇摆、头顶锐利 `!` 前摇、真拉弓蓄力→前扑+暗红爪光、熔炉屠夫 P2 冲锋双火球散射与 62% 小怪金币掉率曲线。
+
+#### ③ 里程碑突破：「Mixamo 2D 骨骼提取 + 原画级 2D 分件」像素动画管线
+- 新建核心生产管线：
+  - [extract_fbx_pose2d.py](file:///d:/Godot/GodotProject/EmberDown/Tools/pixel3d_pipeline/extract_fbx_pose2d.py)：由本地 **Blender 5.2.4 LTS** 无头运行，直接从任意 Mixamo `.fbx` 提取真实人类 3D 骨架并自动 `Hips` 水平去位移归中，投影输出 `96×96` 画布精确 2D 关节坐标与腿/躯干角度曲线 JSON（已产出 `Tools/raw_cache/mixamo_rifle_run_pose2d.json`）。
+  - [build_hero_v3.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_hero_v3.py)：100% 沿用高清定妆原画 `Tools/raw_cache/raw_hero_idle_qwen.png` 的暗黑兜帽/琥珀目镜/金属肩甲/战术胸甲/金属护膝/系带军靴，融合 Mixamo 真实动捕骨骼曲线、行波/贝塞尔双尾余烬红围巾、燕尾长风衣与手绘硬边像素 Smear 涂抹弧光，一键批量产出全部游戏精灵表、可二次手修 `.aseprite` 工程、3× 接触检视表及共享调色板零花色 4× GIF！
+  - 辅助转描工具（备用）：[bake_fbx_to_pixel.py](file:///d:/Godot/GodotProject/EmberDown/Tools/pixel3d_pipeline/bake_fbx_to_pixel.py)、[blender_pixel_common.py](file:///d:/Godot/GodotProject/EmberDown/Tools/pixel3d_pipeline/blender_pixel_common.py)、[pixel_post.py](file:///d:/Godot/GodotProject/EmberDown/Tools/pixel3d_pipeline/pixel_post.py)（可将任意 Mixamo `.fbx` 6 秒烘出垫帧参考）。
+- 王本地已下载的 Mixamo `.fbx` 动作源路径：`C:\Users\Administrator\Downloads\{Rifle Run,Run Left,Run Right,Strafing}.fbx`。
+
+#### ④ 主角「灰烬 (Ash)」v3.1 全套动作大修与状态机重构（★ 已获王实机终审定版！）
+彻底根治了旧版「跑步像小碎步」和「出刀像小鸭子划水」两大顽疾，[PlayerController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Player/PlayerController.cs) 升级为专业动作状态机（`Idle / RunStart / RunLoop / RunStop / Hurt` + `Dodge` + 全身 `Slash` 二段连斩），全部新增/更新定版资产如下：
+
+| 资产路径（均在 `Assets/Sprites/Player/Rig/`，单帧 `96×96`，脚底基线 `y=90`） | 帧数与节奏 | 核心工艺与实机定版表现 |
+| :--- | :--- | :--- |
+| `hero_body_idle8.png`（兼留 `hero_body_idle6.png`） | 8 帧 · `115ms/f` | 保留原画满配大腿枪套与褶皱，加入微俯战术戒备、平滑呼吸、护目镜琥珀流光与绵密双飘带行波 |
+| `hero_body_run_start2.png` | 2 帧 · `48ms/f` | 屈膝低姿蓄力 → 后脚爆蹬迈出第一大步，丝滑切入 `RunLoop` |
+| `hero_body_run8.png` | 8 帧 · `66ms/f` | Mixamo `Rifle Run.fbx` 真人动捕驱动：`25°–28.5°` 低重心战术前倾 + `38px+` 霸气跨步 + 后脚蹬直 + `105°` 利落折叠 + 陀螺仪稳头 |
+| `hero_body_run_stop5.png`（**王满分认证定版！**） | 5 帧 · `85/78/65/58/54ms`（`340ms`） | 前靴狠蹬刹地 + 身体后仰 + **红围巾翻越兜帽 → 前甩峰值驻留 → 顶沿回折 → 后垂 → 归位**（零瞬移，随时可被操作 0 延迟打断） |
+| `arm_m4a1_sprint.png` & `arm_pistol_sprint.png` | 单帧挂点 | **士兵 76 式低姿斜抱冲刺**（`12.5°/13.5°` 压枪重心，肩甲与大臂 100% 焊死躯干肩窝防分离、仅 `±1.4°` 稳重随步微韵）；纯奔跑自动启用，开火及 `0.38s` 瞄准滞留/倒退风筝 0 延迟瞬切水平端枪 `arm_m4a1` / `arm_pistol` |
+| `hero_slash_combo1_6f.png` & `hero_slash_combo2_6f.png`（**王满分认证定版！**） | 各 6 帧 · `42/52/52/54/58/62ms` | **全身一体化二段连斩**（正手斜下重斩 ↔ 反手上撩连斩，0.65s 内连按 `K` 自动交替）：跨步弓箭步 + 扭腰拧肩 + **手绘硬边纯白/炽金像素 Smear 巨幅弧光** + `F3–F5` 独立收刀（可随时开枪/连斩/翻滚无缝取消）；命中敌人时缩短前摇至 `22ms` 闪电拔刀并在 **F1 巨幅 Smear 帧精准同步定格卡肉**！ |
+| `hero_body_hurt2.png` | 2 帧 · `75/80ms` | 受击后仰硬直 + 围巾震飞，操作移动/翻滚/挥刀可立即挣脱 |
+| **渐隐像素微尘系统 (`SpawnDustBurst`)** | 世界坐标 Sprite2D | 精致 `4×3` 古墓灰紫细石尘粒；仅在奔跑蹬离 `F0/F4` 轻扬 `1–2` 粒（起步 `2` 粒、急停 `3` 粒），`alpha 0.45→0.0` 平滑 `Quad` 渐变消散（已修正初版过大过密问题，克制高级） |
+| 可二次精修 `.aseprite` 工程（`Assets/Sprites/Player/Showcase/`） | 5 套 | `ash_v3_run8_mocap_sprint.aseprite`、`ash_v3_run_stop5.aseprite`、`ash_v3_slash_combo1.aseprite`、`ash_v3_slash_combo2.aseprite` 等 |
+
+### 5.2 已确认避坑的废弃路线（新窗口切勿重走！）
+1. **放弃 3D 建模直出角色**：
+   - 混元 3D 内置「概念设计」生成的是美漫写实 8 头身特种兵，与本作 32-bit 2D 像素画风严重割裂（且未耗费建模次数）；
+   - 纯 Python/Blender 代码给 `Y-Bot` 拼装方块盔甲（实验存档脚本 `Tools/pixel3d_pipeline/{build_ash_3d_proto,dress_and_bake,run_ash_proto}.py`）体型单薄、头盔显鼓包，无法匹敌我们原生 2D 原画质感；
+   - **已锁定最终路线**：永远保留 **2D 像素原画分件 + Mixamo 2D 骨骼曲线驱动 + 全身关键帧/Smear + Aseprite 精修**，继续锁定 **2.5D 左右 2 朝向操作**不变。
+2. **手感/特效调校经验教训（已解决，切勿倒退）**：
+   - 奔跑手臂严禁脱离肩窝大幅晃动（大臂必须稳死锁肩窝，摆幅 `<= ±1.5°`）；
+   - 脚底尘土务必克制（每半步 `1–2` 粒小细尘渐隐即可，切忌高频大白烟团）。
+
+### 5.3 已知小瑕疵备忘（极易顺手修）
+1. **数值平衡待修**：`M4ExplosiveMag`（[RelicRuntime.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/RelicRuntime.cs) 每 6 发 M4A1 触发 `56px` / `4` 伤害 AOE）在当前 `6~10 HP` 小数值体系下严重超模（王评价“必须砍进下水道”），需与王敲定削弱数值（建议每 8 发、`2` 点 AOE 伤害、`44px` 半径）并同步更新 [RelicData.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Data/RelicData.cs) 描述文本。
+2. **唯一启动黄字提示**：`StageCamera.cs` 当前把 `ProcessCallback = Camera2DProcessCallback.Physics;` 写在 `_Ready()` 里，比 `AddChild()` 晚一拍，日志仍会打一条无害警告 `Camera2D overridden to physics process mode`；移入无参构造函数 `public StageCamera()` 即可实现真正 100% 纯白净日志。
+
+### 5.4 明日新窗口推荐优先顺序（可直接开干！）
+1. **P0（10 分钟快手开胃）**：削弱 `M4ExplosiveMag` + 顺手修掉 `StageCamera` 构造函数警告。
+2. **P1（核心视觉大头 · 王明确点名提上日程！）**：**Act I 古墓庭院地板彻底重置**
+   - 彻底替换劣质程序紫砖 [road_25d_tile.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/Environment/Cemetery/road_25d_tile.png)（原高 `188px` 竖向平铺进 `228px` 庭院导致底部 `40px` 透视穿帮）并升级 [CemeteryEnvironment.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/CemeteryEnvironment.cs) 地板渲染：改用真正的 32-bit 暗黑哥特石板庭院地表（石板错缝、裂缝、青苔、随机种子装饰碎石/地砖变体、四壁边缘柔和暗角过渡，零透视折返接缝！）。
+3. **P2（角色内容大迈进 · 直接复用今日定版动作管线！）**：**Phase 2 第二可玩角色「剑士 (Swordsman)」实装**
+   - 直接复用 `extract_fbx_pose2d.py` + `build_hero_v3.py` 管线与 `PlayerController` 的 `Start/Loop/Skid` + `Active/Recovery` 状态机，基于已定妆母版 `Tools/raw_cache/raw_swordsman.png` 制作剑士奔跑、三段长剑连斩（自带星银 Smear）、投刃、居合斩、疾影滑步与专属篝火改造。
+4. **P3（中后期抛光池 · 王已明确延后，勿抢跑）**：
+   - 氛围与听觉 pass（枪口 `PointLight2D` 瞬光、房内持久弹壳/血迹、脚步/弹壳拟音与石室混响）；
+   - 《神曲》神谕奇遇卡片（`flat-color-v3` 扁平宗教插画 + 短诗）；
+   - 专属艺术标题 Logo、全套去 AI 线条手工哥特 UI 重制、接入王的合成器 `title_bgm`。
+
+---
+
+## 6. 2026-12-10 历史归档摘要
 
 ### 本轮全部战果（均已 0 警告 0 错误编译并实机验证 `errors: []`）
 1. **GitHub 公开仓库 & 首个可玩 Demo Release 上线**：
@@ -152,7 +230,7 @@
 
 ---
 
-## 6. 2026-12-09 历史归档摘要
+## 7. 2026-12-09 历史归档摘要
 
 ### 今日全部战果（均已编译 0 警告 0 错误并实机验证 `errors: []`）
 1. **攻克 EmberDown 官方实体手绘工作流（ComfyUI）**：

@@ -17,15 +17,15 @@ public static class DungeonFloorGenerator
     private const int GridSize = 5;
 
     public static DungeonFloorData GenerateAct1Floor(int? seedOverride = null)
-        => GenerateFloor(FloorBlueprint.CreateAct1SingleFloor(), seedOverride);
+        => GenerateFloor(FloorBlueprint.CreateAct1Floor(1), seedOverride);
 
     public static DungeonFloorData GenerateFloor(FloorBlueprint blueprint, int? seedOverride = null)
     {
-        blueprint ??= FloorBlueprint.CreateAct1SingleFloor();
+        blueprint ??= FloorBlueprint.CreateAct1Floor(1);
         int seed = seedOverride ?? (int)(DateTime.UtcNow.Ticks & 0x7FFFFFFF);
         var rng = new Random(seed);
 
-        for (int attempt = 0; attempt < 24; attempt++)
+        for (int attempt = 0; attempt < 28; attempt++)
         {
             var floor = TryBuildFloor(blueprint, seed + attempt * 7919, rng, targetRooms: blueprint.TargetRooms);
             if (floor != null)
@@ -33,7 +33,7 @@ public static class DungeonFloorGenerator
         }
 
         // 极端兜底：强制返回一份合法连通图
-        return TryBuildFloor(blueprint, seed, new Random(seed), targetRooms: Math.Max(6, blueprint.TargetRooms - 1), relaxed: true);
+        return TryBuildFloor(blueprint, seed, new Random(seed), targetRooms: Math.Max(5, blueprint.TargetRooms - 1), relaxed: true);
     }
 
     private static DungeonFloorData TryBuildFloor(FloorBlueprint blueprint, int seed, Random rng, int targetRooms, bool relaxed = false)
@@ -84,7 +84,8 @@ public static class DungeonFloorGenerator
                 frontier.Remove(current);
         }
 
-        if (occupied.Count < 8)
+        int minRequiredRooms = Math.Max(5, targetRooms - 1);
+        if (occupied.Count < minRequiredRooms)
             return null;
 
         // 2. 创建房间节点并自动打通所有相邻实体门
@@ -114,17 +115,18 @@ public static class DungeonFloorGenerator
             .OrderByDescending(r => r.DepthFromStart)
             .ToList();
 
-        if (!relaxed && leaves.Count < 3)
+        int minLeaves = targetRooms <= 6 ? 2 : 3;
+        if (!relaxed && leaves.Count < minLeaves)
             return null;
 
-        // 4.1 最远叶子 -> Boss 房（熔炉屠夫）
-        RoomNodeData bossRoom = leaves.Count > 0
+        // 4.1 最远叶子 -> 1-5 为关底 Boss 房（熔炉屠夫），1-1 ~ 1-4 为深渊守关下潜房（Descent）
+        RoomNodeData exitRoom = leaves.Count > 0
             ? leaves[0]
             : nonStartRooms.OrderByDescending(r => r.DepthFromStart).First();
-        bossRoom.Type = RoomType.Boss;
-        floor.BossPos = bossRoom.GridPos;
+        exitRoom.Type = blueprint.HasBoss ? RoomType.Boss : RoomType.Descent;
+        floor.BossPos = exitRoom.GridPos;
 
-        var used = new HashSet<Vector2I> { floor.StartPos, bossRoom.GridPos };
+        var used = new HashSet<Vector2I> { floor.StartPos, exitRoom.GridPos };
 
         RoomNodeData PickRoom(bool preferLeaf, bool preferNearStart = false, int minDepth = 1)
         {
@@ -146,29 +148,37 @@ public static class DungeonFloorGenerator
                 : pool.OrderBy(_ => rng.Next()).First();
         }
 
-        // 4.2 金色宝箱房（优先叶子，离起点不要太远，开局爽快开盲盒！）
-        var treasure = PickRoom(preferLeaf: true, preferNearStart: true, minDepth: 1);
-        if (treasure != null) { treasure.Type = RoomType.Treasure; used.Add(treasure.GridPos); }
-
-        // 4.3 黑市商店（优先叶子）
-        var shop = PickRoom(preferLeaf: true, preferNearStart: false, minDepth: 2);
-        if (shop != null) { shop.Type = RoomType.Shop; used.Add(shop.GridPos); }
-
-        // 4.4 余烬篝火房（优先叶子或中段房）
-        var campfire = PickRoom(preferLeaf: true, preferNearStart: false, minDepth: 2);
-        if (campfire != null) { campfire.Type = RoomType.Campfire; used.Add(campfire.GridPos); }
-
-        // 4.5 血月潮汐限时割草房（1 间 Brotato 灵魂房！）
-        var bloodTide = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 2);
-        if (bloodTide != null) { bloodTide.Type = RoomType.BloodTide; used.Add(bloodTide.GridPos); }
-
-        // 4.6 精英死斗房（1 间，中深层）
-        var elite = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 2);
-        if (elite != null) { elite.Type = RoomType.Elite; used.Add(elite.GridPos); }
-
-        // 4.7 暗黑奇遇祭坛房（1 间）
-        var mystery = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 1);
-        if (mystery != null) { mystery.Type = RoomType.Event; used.Add(mystery.GridPos); }
+        // 4.2 按当层蓝图精准分配特殊功能房（确保每层留足至少 2 间普通战斗房）
+        if (blueprint.IncludeTreasure)
+        {
+            var treasure = PickRoom(preferLeaf: true, preferNearStart: true, minDepth: 1);
+            if (treasure != null) { treasure.Type = RoomType.Treasure; used.Add(treasure.GridPos); }
+        }
+        if (blueprint.IncludeShop)
+        {
+            var shop = PickRoom(preferLeaf: true, preferNearStart: false, minDepth: 1);
+            if (shop != null) { shop.Type = RoomType.Shop; used.Add(shop.GridPos); }
+        }
+        if (blueprint.IncludeCampfire)
+        {
+            var campfire = PickRoom(preferLeaf: true, preferNearStart: false, minDepth: 1);
+            if (campfire != null) { campfire.Type = RoomType.Campfire; used.Add(campfire.GridPos); }
+        }
+        if (blueprint.IncludeBloodTide)
+        {
+            var bloodTide = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 2);
+            if (bloodTide != null) { bloodTide.Type = RoomType.BloodTide; used.Add(bloodTide.GridPos); }
+        }
+        if (blueprint.IncludeElite)
+        {
+            var elite = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 2);
+            if (elite != null) { elite.Type = RoomType.Elite; used.Add(elite.GridPos); }
+        }
+        if (blueprint.IncludeEvent)
+        {
+            var mystery = PickRoom(preferLeaf: false, preferNearStart: false, minDepth: 1);
+            if (mystery != null) { mystery.Type = RoomType.Event; used.Add(mystery.GridPos); }
+        }
 
         // 起始室默认已访问且安全清空，同时自动探测四周相邻房型！
         var startRoom = floor.Rooms[floor.StartPos];

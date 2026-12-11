@@ -16,9 +16,10 @@ public enum RoomType
     Elite,      // 高危精英死斗房
     Treasure,   // 金色遗物宝箱房（每幕必刷 1 间）
     Campfire,   // 余烬篝火锻造房（每幕必刷 1 间）
-    Shop,       // 黑市商人房（每幕必刷 1 间）
+    Shop,       // 黑市商人房（每幕必刷）
     Event,      // 暗黑碎片化奇遇祭坛 (?)
-    Boss        // 关底 Boss 房（Act I 熔炉屠夫）
+    Descent,    // 深渊守关与下潜传送门（1-1 ~ 1-4 末尾）
+    Boss        // 关底 Boss 房（1-5 熔炉屠夫）
 }
 
 [Flags]
@@ -83,7 +84,7 @@ public sealed class RoomNodeData
     public string CachedEventId { get; set; }
 
     public bool IsHostileRoom =>
-        Type is RoomType.Combat or RoomType.BloodTide or RoomType.Elite or RoomType.Boss;
+        Type is RoomType.Combat or RoomType.BloodTide or RoomType.Elite or RoomType.Descent or RoomType.Boss;
 
     public string DisplayName => Type switch
     {
@@ -95,6 +96,7 @@ public sealed class RoomNodeData
         RoomType.Campfire  => "余烬篝火",
         RoomType.Shop      => "黑市地摊",
         RoomType.Event     => "暗黑祭坛",
+        RoomType.Descent   => "深渊守关",
         RoomType.Boss      => "熔炉屠宰场",
         _ => "未知墓室"
     };
@@ -107,6 +109,7 @@ public sealed class RoomNodeData
         RoomType.Event     => new Color("#c084fc"), // 诡异紫雾奇遇
         RoomType.BloodTide => new Color("#ff5c8a"), // 血月潮汐
         RoomType.Elite     => new Color("#ff3b5c"), // 精英猩红
+        RoomType.Descent   => new Color("#ff922b"), // 深渊下潜守关
         RoomType.Boss      => new Color("#ff2244"), // 关底 Boss 炽红
         RoomType.Start     => new Color("#d8cce8"),
         _ => new Color("#b8a8cf")
@@ -120,6 +123,7 @@ public sealed class RoomNodeData
         RoomType.Event     => "?",
         RoomType.BloodTide => "潮",
         RoomType.Elite     => "精",
+        RoomType.Descent   => "门",
         RoomType.Boss      => "王",
         RoomType.Start     => "起",
         _ => ""
@@ -127,26 +131,70 @@ public sealed class RoomNodeData
 }
 
 /// <summary>
-/// 楼层蓝图配置（支持单层测试与未来 Act I 1-1 -> 1-2 -> 1-3 多层深潜无缝扩展）。
+/// 楼层蓝图配置（支持 Act I 1-1 -> 1-2 -> 1-3 -> 1-4 -> 1-5 五小层深潜递进）。
 /// </summary>
 public sealed class FloorBlueprint
 {
+    public const int Act1TotalFloors = 5;
+
     public int ActNumber { get; init; } = 1;
     public int SubFloor { get; init; } = 1;
-    public string Title { get; init; } = "Act I · 血月地狱";
-    public int TargetRooms { get; init; } = 10;
-    public bool HasBoss { get; init; } = true;
+    public string Title { get; init; } = "1-1 · 血月墓缘";
+    public int TargetRooms { get; init; } = 6;
+    public bool HasBoss { get; init; }
+    public bool IncludeTreasure { get; init; } = true;
+    public bool IncludeShop { get; init; } = true;
+    public bool IncludeCampfire { get; init; }
+    public bool IncludeBloodTide { get; init; }
+    public bool IncludeElite { get; init; }
+    public bool IncludeEvent { get; init; }
     public float EnemyHpScale { get; init; } = 1.0f;
 
-    public static FloorBlueprint CreateAct1SingleFloor() => new()
+    public static FloorBlueprint CreateAct1Floor(int subFloor) => subFloor switch
     {
-        ActNumber = 1,
-        SubFloor = 1,
-        Title = "Act I · 血月地狱",
-        TargetRooms = 10,
-        HasBoss = true,
-        EnemyHpScale = 1.0f
+        1 => new FloorBlueprint
+        {
+            ActNumber = 1, SubFloor = 1, Title = "1-1 · 血月墓缘",
+            TargetRooms = 6, HasBoss = false,
+            IncludeTreasure = true, IncludeShop = true, IncludeCampfire = false,
+            IncludeBloodTide = false, IncludeElite = false, IncludeEvent = false,
+            EnemyHpScale = 0.85f
+        },
+        2 => new FloorBlueprint
+        {
+            ActNumber = 1, SubFloor = 2, Title = "1-2 · 焦炭浅墓",
+            TargetRooms = 7, HasBoss = false,
+            IncludeTreasure = false, IncludeShop = false, IncludeCampfire = true,
+            IncludeBloodTide = true, IncludeElite = false, IncludeEvent = true,
+            EnemyHpScale = 1.00f
+        },
+        3 => new FloorBlueprint
+        {
+            ActNumber = 1, SubFloor = 3, Title = "1-3 · 猩红回廊",
+            TargetRooms = 7, HasBoss = false,
+            IncludeTreasure = true, IncludeShop = true, IncludeCampfire = false,
+            IncludeBloodTide = false, IncludeElite = true, IncludeEvent = false,
+            EnemyHpScale = 1.15f
+        },
+        4 => new FloorBlueprint
+        {
+            ActNumber = 1, SubFloor = 4, Title = "1-4 · 死寂冥穴",
+            TargetRooms = 8, HasBoss = false,
+            IncludeTreasure = false, IncludeShop = true, IncludeCampfire = true,
+            IncludeBloodTide = true, IncludeElite = true, IncludeEvent = false,
+            EnemyHpScale = 1.32f
+        },
+        _ => new FloorBlueprint
+        {
+            ActNumber = 1, SubFloor = 5, Title = "1-5 · 熔炉深渊",
+            TargetRooms = 7, HasBoss = true,
+            IncludeTreasure = true, IncludeShop = false, IncludeCampfire = true,
+            IncludeBloodTide = false, IncludeElite = true, IncludeEvent = false,
+            EnemyHpScale = 1.50f
+        }
     };
+
+    public static FloorBlueprint CreateAct1SingleFloor() => CreateAct1Floor(1);
 }
 
 /// <summary>

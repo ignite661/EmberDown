@@ -26,6 +26,7 @@ public partial class EnemyController : CharacterBody2D
     public float MinWalkY { get; set; } = 156f;
     public float MaxWalkY { get; set; } = 328f;
     public bool IsEliteVariant { get; private set; }
+    public bool IsBossPhaseTwo => _bossPhaseTwo;
     public float CoinDropMultiplier { get; set; } = 1f;
 
     private static SpriteFrames _meleeCritFrames;
@@ -37,6 +38,7 @@ public partial class EnemyController : CharacterBody2D
     private Sprite2D _bodySprite;
     private ColorRect _hpBg;
     private ColorRect _hpFill;
+    private Label _telegraphGlint;
 
     private Texture2D[] _walkFrames;
     private Texture2D[] _telegraphFrames;
@@ -57,8 +59,14 @@ public partial class EnemyController : CharacterBody2D
     private float _hurtFlashTimer;
     private float _animTimer;
     private int _animFrame;
+    private Vector2 _currentVel;
     private Vector2 _knockbackVel;
     private Vector2 _squashScale = Vector2.One;
+    private float _bodyRotDeg;
+    private float _lungeOffsetX;
+    private float _walkSwayPhase;
+    private float _spawnPopTimer;
+    private int _facing = -1; // 1 = 右, -1 = 左
 
     // 精英冲锋 / 冥犬扑击 / 令牌前摇与包抄游走状态
     private float _chargeCooldown = 3.2f;
@@ -112,6 +120,62 @@ public partial class EnemyController : CharacterBody2D
         _flankYOffset = (float)GD.RandRange(-44.0, 44.0);
         _flankPhase = (float)GD.RandRange(0.0, Math.Tau);
         _chargeCooldown = Data.IsBoss ? 2.6f : (float)GD.RandRange(1.4, 2.4);
+
+        // 破土而出弹性登场演出（彻底消灭法阵结束瞬间 100% 大小突兀弹窗感！）
+        _spawnPopTimer = 0.24f;
+        _squashScale = new Vector2(1.36f, 0.18f);
+        ApplyBodyTransform();
+        SpawnEmergeDust();
+    }
+
+    private void UpdateFacing(float dx)
+    {
+        if (MathF.Abs(dx) <= 10f) return;
+        int want = dx >= 0f ? 1 : -1;
+        if (want != _facing)
+        {
+            _facing = want;
+            _bodySprite.FlipH = _facing < 0;
+            if (_spawnPopTimer <= 0f)
+                _squashScale = new Vector2(0.76f, 1.10f);
+        }
+    }
+
+    private void ApplyBodyTransform()
+    {
+        if (_bodySprite == null) return;
+        float footCompY = MathF.Abs(_baseBodyOffsetY) * (1f - _squashScale.Y);
+        float floatY = _isFloating ? MathF.Sin(_floatPhase) * 3.5f : 0f;
+        float pounceLift = (_chargeActiveTimer > 0f && Data.AiType == EnemyAiType.FastPouncer)
+            ? MathF.Sin(_pounceArcProgress * MathF.PI) * 11f
+            : 0f;
+
+        _bodySprite.Scale = new Vector2(_baseVisualScale * _squashScale.X, _baseVisualScale * _squashScale.Y);
+        _bodySprite.Position = new Vector2(_lungeOffsetX, _baseBodyOffsetY + footCompY + floatY - pounceLift);
+        _bodySprite.RotationDegrees = _bodyRotDeg;
+    }
+
+    private void SpawnEmergeDust()
+    {
+        if (CombatRoot == null) return;
+        for (int i = 0; i < 4; i++)
+        {
+            float sx = (i - 1.5f) * 6f;
+            var crumb = new ColorRect
+            {
+                Size = new Vector2(3, 3),
+                Position = GlobalPosition + new Vector2(sx, -2f),
+                Color = i % 2 == 0 ? new Color("#7f6c8a", 0.85f) : new Color("#ff5c5c", 0.72f),
+                ZIndex = 4
+            };
+            CombatRoot.AddChild(crumb);
+            var tw = crumb.CreateTween();
+            tw.SetParallel(true);
+            tw.TweenProperty(crumb, "position", crumb.Position + new Vector2(sx * 1.4f, -12f - (i % 2) * 5f), 0.24f)
+                .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            tw.TweenProperty(crumb, "modulate:a", 0f, 0.24f);
+            tw.Chain().TweenCallback(Callable.From(() => crumb.QueueFree()));
+        }
     }
 
     public override void _ExitTree()
@@ -212,6 +276,20 @@ public partial class EnemyController : CharacterBody2D
         };
         _hpBg.AddChild(_hpFill);
 
+        // 头顶锐利前摇感叹号提示（极高战斗可读性，10 怪混战也能一眼抓住抬手与扑击时机！）
+        _telegraphGlint = new Label
+        {
+            Text = "!",
+            Position = new Vector2(-10f, barY - 17f),
+            Size = new Vector2(20f, 16f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Visible = false,
+            ZIndex = 95,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        UI.GothicUiTheme.StyleLabel(_telegraphGlint, boss ? 15 : 12, new Color("#ffd447"), 2);
+        AddChild(_telegraphGlint);
+
         _floatPhase = (float)GD.RandRange(0.0, Math.Tau);
     }
 
@@ -297,35 +375,95 @@ public partial class EnemyController : CharacterBody2D
         if (_tokenRetryTimer > 0f)
             _tokenRetryTimer = MathF.Max(0f, _tokenRetryTimer - dt);
 
-        if (_squashScale.DistanceSquaredTo(Vector2.One) > 0.0005f)
+        if (_spawnPopTimer > 0f)
         {
-            _squashScale = _squashScale.Lerp(Vector2.One, MathF.Min(1f, dt * 16f));
-            _bodySprite.Scale = new Vector2(_baseVisualScale * _squashScale.X, _baseVisualScale * _squashScale.Y);
+            _spawnPopTimer = MathF.Max(0f, _spawnPopTimer - dt);
+            float t = 1f - (_spawnPopTimer / 0.24f);
+            // 0 -> 0.65 拉长冲出地面，0.65 -> 1.0 回弹站稳
+            Vector2 popScale = t < 0.65f
+                ? new Vector2(Mathf.Lerp(1.36f, 0.88f, t / 0.65f), Mathf.Lerp(0.18f, 1.22f, t / 0.65f))
+                : new Vector2(Mathf.Lerp(0.88f, 1.0f, (t - 0.65f) / 0.35f), Mathf.Lerp(1.22f, 1.0f, (t - 0.65f) / 0.35f));
+            _squashScale = popScale;
+        }
+        else if (_squashScale.DistanceSquaredTo(Vector2.One) > 0.0004f)
+        {
+            _squashScale = _squashScale.Lerp(Vector2.One, MathF.Min(1f, dt * 15f));
         }
 
-        var player = FindPlayer();
-        if (player == null || player.IsDead) return;
+        _lungeOffsetX = Mathf.Lerp(_lungeOffsetX, 0f, MathF.Min(1f, dt * 16f));
 
-        Vector2 desiredVel = Data.AiType switch
+        var player = FindPlayer();
+        if (player == null || player.IsDead)
         {
-            EnemyAiType.RangedKite => ComputeRangedAi(player, dt),
-            EnemyAiType.EliteCharger => ComputeEliteAi(player, dt),
-            EnemyAiType.FastPouncer => ComputePouncerAi(player, dt),
-            _ => ComputeMeleeAi(player, dt)
-        };
+            ApplyBodyTransform();
+            return;
+        }
+
+        Vector2 desiredVel = _spawnPopTimer > 0.08f
+            ? Vector2.Zero
+            : Data.AiType switch
+            {
+                EnemyAiType.RangedKite => ComputeRangedAi(player, dt),
+                EnemyAiType.EliteCharger => ComputeEliteAi(player, dt),
+                EnemyAiType.FastPouncer => ComputePouncerAi(player, dt),
+                _ => ComputeMeleeAi(player, dt)
+            };
+
+        // 丝滑速度惯性（冲锋/扑击直连爆发，常规移动与包抄平滑过渡零抽搐！）
+        float velBlend = _chargeActiveTimer > 0f ? 26f : 11f;
+        _currentVel = _currentVel.Lerp(desiredVel, MathF.Min(1f, dt * velBlend));
 
         // 同类轻度分离，避免小怪完全叠成一坨
         Vector2 sep = ComputeSeparation();
         _knockbackVel = _knockbackVel.Lerp(Vector2.Zero, MathF.Min(1f, dt * 11f));
 
-        Vector2 totalVel = desiredVel + sep + _knockbackVel;
+        Vector2 totalVel = _currentVel + sep + _knockbackVel;
         GlobalPosition += totalVel * dt;
         GlobalPosition = new Vector2(
             Mathf.Clamp(GlobalPosition.X, MinWalkX - 40f, MaxWalkX + 40f),
             Mathf.Clamp(GlobalPosition.Y, MinWalkY, MaxWalkY)
         );
 
-        UpdateAnimation(dt, desiredVel);
+        // 随速度产生自然步态前倾与轻微摇摆
+        float targetRot = Mathf.Clamp(_currentVel.X / MathF.Max(32f, Data.MoveSpeed), -1.3f, 1.3f) * 4.5f;
+        if (_currentVel.LengthSquared() > 140f && _meleeWindupTimer <= 0f && _chargeActiveTimer <= 0f)
+        {
+            _walkSwayPhase += dt * (Data.AiType == EnemyAiType.FastPouncer ? 14f : 9.5f);
+            targetRot += MathF.Sin(_walkSwayPhase) * (_isFloating ? 2.8f : 2.2f);
+        }
+        if (_meleeWindupTimer <= 0f)
+            _bodyRotDeg = Mathf.Lerp(_bodyRotDeg, targetRot, MathF.Min(1f, dt * 13f));
+
+        UpdateAnimation(dt, _currentVel);
+        ApplyBodyTransform();
+        UpdateTelegraphGlint();
+    }
+
+    private void UpdateTelegraphGlint()
+    {
+        if (_telegraphGlint == null) return;
+        if (_chargeTelegraphTimer > 0f)
+        {
+            _telegraphGlint.Visible = true;
+            _telegraphGlint.Text = Data.IsBoss ? "!!" : "!";
+            _telegraphGlint.AddThemeColorOverride("font_color", Data.IsBoss ? new Color("#ff3855") : new Color("#ff922b"));
+        }
+        else if (_rangedWindupTimer > 0f)
+        {
+            _telegraphGlint.Visible = true;
+            _telegraphGlint.Text = "!";
+            _telegraphGlint.AddThemeColorOverride("font_color", new Color("#d084ff"));
+        }
+        else if (_meleeWindupTimer > 0f)
+        {
+            _telegraphGlint.Visible = true;
+            _telegraphGlint.Text = "!";
+            _telegraphGlint.AddThemeColorOverride("font_color", new Color("#ffd447"));
+        }
+        else
+        {
+            _telegraphGlint.Visible = false;
+        }
     }
 
     private void UpdateAnimation(float dt, Vector2 desiredVel)
@@ -345,12 +483,10 @@ public partial class EnemyController : CharacterBody2D
             return;
         }
 
-        // 飘浮幽灵上下起伏 + 阴影呼吸缩放
+        // 飘浮幽灵上下起伏 + 阴影呼吸缩放（位移已统一由 ApplyBodyTransform 同步）
         if (_isFloating)
         {
             _floatPhase += dt * 3.8f;
-            float bobY = MathF.Sin(_floatPhase) * 3.5f;
-            _bodySprite.Position = new Vector2(0f, _baseBodyOffsetY + bobY);
             float sh = 1.05f - MathF.Sin(_floatPhase) * 0.10f;
             _shadowSprite.Scale = new Vector2(sh, sh * 0.92f);
         }
@@ -371,14 +507,18 @@ public partial class EnemyController : CharacterBody2D
             _bodySprite.Texture = activeFrames[0];
         }
 
-        bool shouldAnimate = _isFloating || targetState != 0 || desiredVel.LengthSquared() > 16f;
+        float moveSpeedSq = desiredVel.LengthSquared();
+        bool shouldAnimate = _isFloating || targetState != 0 || moveSpeedSq > 100f;
         if (!shouldAnimate) return;
 
+        float speedRatio = targetState == 0
+            ? Mathf.Clamp(MathF.Sqrt(moveSpeedSq) / MathF.Max(28f, Data.MoveSpeed), 0.65f, 1.45f)
+            : 1f;
         float interval = targetState switch
         {
             1 => 0.10f,
             2 => 0.065f,
-            _ => _walkFrameInterval
+            _ => _walkFrameInterval / speedRatio
         };
 
         _animTimer += dt;
@@ -424,24 +564,35 @@ public partial class EnemyController : CharacterBody2D
     private Vector2 ComputeMeleeAi(PlayerController player, float dt)
     {
         Vector2 diff = player.GlobalPosition - GlobalPosition;
-        _bodySprite.FlipH = diff.X < 0f;
+        UpdateFacing(diff.X);
 
-        // 1. 正在执行利爪抬手前摇（0.22s 清晰预警，给玩家快刀反打或翻滚空间！）
+        // 1. 正在执行利爪蓄力后仰前摇（0.21s 清晰后拉蓄势 -> 瞬间前扑挥爪 + 猩红爪光弧！）
         if (_meleeWindupTimer > 0f)
         {
             _meleeWindupTimer -= dt;
+            float strikeDir = diff.X >= 0f ? 1f : -1f;
             if (_hurtFlashTimer <= 0f)
                 _bodySprite.Modulate = new Color(1.48f, 0.96f, 0.88f, 1f);
-            _squashScale = new Vector2(1.12f, 0.88f);
-            _bodySprite.Scale = new Vector2(_baseVisualScale * _squashScale.X, _baseVisualScale * _squashScale.Y);
+
+            // 明显后拉蓄力动作（玩家一眼就能读出“它要挥爪了”！）
+            _lungeOffsetX = Mathf.Lerp(_lungeOffsetX, -strikeDir * 5.0f, MathF.Min(1f, dt * 18f));
+            _bodyRotDeg = Mathf.Lerp(_bodyRotDeg, -strikeDir * 10.5f, MathF.Min(1f, dt * 18f));
+            _squashScale = new Vector2(1.14f, 0.86f);
 
             if (_meleeWindupTimer <= 0f)
             {
                 if (_hurtFlashTimer <= 0f) _bodySprite.Modulate = GetIdleTint();
                 _attackCooldown = Data.AttackCooldown;
+
+                // 挥爪爆发瞬间：猛烈前扑 + 身体拉伸 + 猩红爪光弧！
+                _lungeOffsetX = strikeDir * (Data.IsBoss ? 15f : 11f);
+                _bodyRotDeg = strikeDir * 15f;
+                _squashScale = new Vector2(1.26f, 0.86f);
+                SpawnEnemyClawArc(strikeDir);
+
                 if (MathF.Abs(diff.X) <= Data.AttackRange + 14f && MathF.Abs(diff.Y) <= 22f)
                 {
-                    Vector2 kb = new Vector2(diff.X >= 0f ? 1f : -1f, 0f) * 110f;
+                    Vector2 kb = new Vector2(strikeDir, 0f) * 110f;
                     player.ReceiveHit(_scaledDamage, kb);
                 }
                 TokenPool?.Release(GetInstanceId(), AttackTokenKind.Melee);
@@ -483,10 +634,37 @@ public partial class EnemyController : CharacterBody2D
         return new Vector2(dir.X * moveSpeed, dir.Y * moveSpeed * 0.78f);
     }
 
+    private void SpawnEnemyClawArc(float dirX)
+    {
+        if (CombatRoot == null) return;
+        Vector2 origin = GlobalPosition + new Vector2(dirX * (Data.IsBoss ? 24f : 16f), _hitCenterY);
+        float len = Data.IsBoss ? 26f : 17f;
+        for (int i = 0; i < 2; i++)
+        {
+            var slash = new ColorRect
+            {
+                Size = new Vector2(len - i * 4f, i == 0 ? 4f : 2f),
+                PivotOffset = new Vector2((len - i * 4f) * 0.5f, 2f),
+                Position = origin + new Vector2(-len * 0.5f, (i - 0.5f) * 6f),
+                RotationDegrees = dirX * (-28f + i * 16f),
+                Color = i == 0 ? new Color("#ff4d6d", 0.92f) : new Color("#fff0cc", 0.90f),
+                ZIndex = 92
+            };
+            CombatRoot.AddChild(slash);
+            var tw = slash.CreateTween();
+            tw.SetParallel(true);
+            tw.TweenProperty(slash, "position:x", slash.Position.X + dirX * 12f, 0.14f)
+                .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            tw.TweenProperty(slash, "scale", new Vector2(1.35f, 0.35f), 0.14f);
+            tw.TweenProperty(slash, "modulate:a", 0f, 0.15f);
+            tw.Chain().TweenCallback(Callable.From(() => slash.QueueFree()));
+        }
+    }
+
     private Vector2 ComputeRangedAi(PlayerController player, float dt)
     {
         Vector2 diff = player.GlobalPosition - GlobalPosition;
-        _bodySprite.FlipH = diff.X < 0f;
+        UpdateFacing(diff.X);
 
         // 1. 提灯蓄能开火前摇（0.28s 清晰幽紫亮灯提示，彻底杜绝无预警偷袭！）
         if (_rangedWindupTimer > 0f)
@@ -588,10 +766,15 @@ public partial class EnemyController : CharacterBody2D
                 int chargeDmg = Math.Max(2, _scaledDamage + 1);
                 player.ReceiveHit(chargeDmg, _chargeDir * 170f);
             }
-            if (_chargeActiveTimer <= 0f && _bossPressureClaimed)
+            if (_chargeActiveTimer <= 0f)
             {
-                _bossPressureClaimed = false;
-                TokenPool?.SetBossPressure(false);
+                if (_bossPhaseTwo)
+                    FireBossOverloadBurst(_chargeDir);
+                if (_bossPressureClaimed)
+                {
+                    _bossPressureClaimed = false;
+                    TokenPool?.SetBossPressure(false);
+                }
             }
             float speedMult = _bossPhaseTwo ? 2.95f : 2.65f;
             return _chargeDir * (Data.MoveSpeed * speedMult);
@@ -643,10 +826,8 @@ public partial class EnemyController : CharacterBody2D
         {
             _chargeActiveTimer -= dt;
             _pounceArcProgress = Mathf.Clamp(1f - _chargeActiveTimer / 0.36f, 0f, 1f);
-            _bodySprite.FlipH = _chargeDir.X < 0f;
-            // 低空扑跃弧线高度
-            float arcLift = MathF.Sin(_pounceArcProgress * MathF.PI) * 11f;
-            _bodySprite.Position = new Vector2(0f, _baseBodyOffsetY - arcLift);
+            _facing = _chargeDir.X >= 0f ? 1 : -1;
+            _bodySprite.FlipH = _facing < 0;
 
             if (MathF.Abs(diff.X) <= 26f && MathF.Abs(diff.Y) <= 18f && _attackCooldown <= 0f)
             {
@@ -656,7 +837,7 @@ public partial class EnemyController : CharacterBody2D
 
             if (_chargeActiveTimer <= 0f)
             {
-                _bodySprite.Position = new Vector2(0f, _baseBodyOffsetY);
+                _squashScale = new Vector2(1.22f, 0.80f); // 冥犬扑跃落地压缩缓冲
                 TokenPool?.Release(GetInstanceId(), AttackTokenKind.Melee);
             }
 
@@ -680,6 +861,31 @@ public partial class EnemyController : CharacterBody2D
         }
 
         return ComputeMeleeAi(player, dt);
+    }
+
+    private void FireBossOverloadBurst(Vector2 dir)
+    {
+        if (CombatRoot == null) return;
+        Vector2 baseDir = dir.LengthSquared() > 0.01f ? dir.Normalized() : Vector2.Left;
+        float[] spreadDeg = { -16f, 16f };
+        foreach (float deg in spreadDeg)
+        {
+            var proj = new Projectile();
+            proj.Initialize(
+                new Vector2(GlobalPosition.X + baseDir.X * 18f, GlobalPosition.Y),
+                muzzleHeight: 28f,
+                direction: baseDir.Rotated(Mathf.DegToRad(deg)),
+                speed: 215f,
+                damage: 1,
+                knockback: 95f,
+                fromPlayer: false,
+                isM4: false,
+                minX: MinWalkX - 180f,
+                maxX: MaxWalkX + 180f
+            );
+            CombatRoot.AddChild(proj);
+        }
+        AudioManager.Instance?.PlaySfx("enemy_shoot", 0.08f, -6f);
     }
 
     private void FireEnemyProjectile(float dirX)
@@ -1034,8 +1240,17 @@ public partial class EnemyController : CharacterBody2D
     {
         if (CombatRoot == null) return;
 
-        int coins = Mathf.RoundToInt(GD.RandRange(Data.CoinDropMin, Data.CoinDropMax) * CoinDropMultiplier);
-        SpawnPickup(PickupType.Coin, Math.Max(1, coins));
+        // 五小层归一化经济曲线：Boss/精英必掉丰厚金币；常规小怪 ~62% 概率掉 1~2 G，确保每层黑市与贪婪圣杯张力恰到好处！
+        if (Data.IsBoss || IsEliteVariant)
+        {
+            int coins = Mathf.RoundToInt(GD.RandRange(Data.CoinDropMin, Data.CoinDropMax) * CoinDropMultiplier);
+            SpawnPickup(PickupType.Coin, Math.Max(2, coins));
+        }
+        else if (GD.Randf() < 0.62f)
+        {
+            int coins = GD.Randf() < 0.22f ? Math.Max(2, Data.CoinDropMax) : Math.Max(1, Data.CoinDropMin);
+            SpawnPickup(PickupType.Coin, coins);
+        }
 
         if (GD.Randf() < Data.HealthDropChance)
             SpawnPickup(PickupType.Health, 1);

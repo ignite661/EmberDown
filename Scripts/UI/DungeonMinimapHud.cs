@@ -26,6 +26,7 @@ public partial class DungeonMinimapHud : CanvasLayer
 
     private Control _expandOverlay;
     private Control _expandCanvas;
+    private Label _expandTitle;
     private Label _expandStatus;
 
     private float _pulse;
@@ -41,6 +42,10 @@ public partial class DungeonMinimapHud : CanvasLayer
     {
         _floor = floor;
         _currentPos = startPos;
+        if (_miniHint != null && _floor != null)
+            _miniHint.Text = $"{_floor.ActNumber}-{_floor.SubFloor} · Tab地图";
+        if (_expandTitle != null && _floor != null)
+            _expandTitle.Text = $"{_floor.ActTitle}  ({_floor.SubFloor}/{FloorBlueprint.Act1TotalFloors})";
         RefreshVisuals();
     }
 
@@ -175,9 +180,9 @@ public partial class DungeonMinimapHud : CanvasLayer
         var header = new HBoxContainer();
         col.AddChild(header);
 
-        var title = new Label { Text = "Act I · 血月墓园地牢", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        GothicUiTheme.StyleLabel(title, 13, GothicUiTheme.TextGold, 2);
-        header.AddChild(title);
+        _expandTitle = new Label { Text = "1-1 · 血月墓缘  (1/5)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        GothicUiTheme.StyleLabel(_expandTitle, 13, GothicUiTheme.TextGold, 2);
+        header.AddChild(_expandTitle);
 
         var closeBtn = GothicUiTheme.CreateGothicButton("关闭", 9);
         closeBtn.CustomMinimumSize = new Vector2(44, 20);
