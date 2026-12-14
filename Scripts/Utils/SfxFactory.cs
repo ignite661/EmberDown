@@ -71,7 +71,7 @@ public static class SfxFactory
 
     private static readonly string[] KnownWavFiles =
     {
-        "buy.wav", "coin_01.wav", "coin_02.wav", "crit_headshot.wav", "crit_melee.wav", "dodge_roll.wav", "empty.wav",
+        "buy.wav", "coin_01.wav", "coin_02.wav", "crit_headshot.wav", "crit_melee.wav", "dodge_roll.wav", "door_rise.wav", "empty.wav",
         "enemy_die_01.wav", "enemy_die_02.wav", "enemy_shoot.wav",
         "hit_01.wav", "hit_02.wav", "hit_03.wav",
         "knife_01.wav", "knife_02.wav",
@@ -81,7 +81,10 @@ public static class SfxFactory
         "pistol_01.wav", "pistol_02.wav", "pistol_03.wav",
         "player_hurt_01.wav", "player_hurt_02.wav",
         "reload_m4a1.wav", "reload_pistol.wav",
-        "stage_clear.wav", "ui_click.wav", "ui_hover.wav", "weapon_switch.wav"
+        "stage_clear.wav",
+        "starmap_ambience_hell.wav", "starmap_close.wav", "starmap_open.wav", "starmap_select_hell.wav",
+        "starmap_star_elite.wav", "starmap_star_hell_01.wav", "starmap_star_hell_02.wav", "starmap_star_hell_03.wav", "starmap_star_oracle.wav",
+        "ui_click.wav", "ui_hover.wav", "weapon_switch.wav"
     };
 
     private static void LoadExternalWavDirectory(string resDir)

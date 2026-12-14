@@ -92,24 +92,9 @@ public partial class DungeonMinimapHud : CanvasLayer
             Position = new Vector2(544, 34),
             Size = new Vector2(88, 92)
         };
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(0.05f, 0.04f, 0.09f, 0.74f),
-            BorderColor = new Color("#483c60", 0.85f),
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 4,
-            CornerRadiusTopRight = 4,
-            CornerRadiusBottomLeft = 4,
-            CornerRadiusBottomRight = 4,
-            ContentMarginLeft = 4,
-            ContentMarginRight = 4,
-            ContentMarginTop = 4,
-            ContentMarginBottom = 3
-        };
-        _miniPanel.AddThemeStyleboxOverride("panel", sb);
+        _miniPanel.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#70604c", 0.65f), padX: 4, padY: 4, bgAlpha: 0.76f));
         AddChild(_miniPanel);
 
         var col = new VBoxContainer();
@@ -131,10 +116,10 @@ public partial class DungeonMinimapHud : CanvasLayer
 
         _miniHint = new Label
         {
-            Text = "Tab 地图/传送",
+            Text = "Tab 地图",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(_miniHint, 8, new Color("#a89fb8", 0.82f), 1);
+        GothicUiTheme.StyleCinemaLabel(_miniHint, 8, new Color("#b8b0c2", 0.86f), glyphSpacing: 1);
         col.AddChild(_miniHint);
     }
 
@@ -142,35 +127,22 @@ public partial class DungeonMinimapHud : CanvasLayer
     {
         _expandOverlay = new ColorRect
         {
-            Color = new Color(0.03f, 0.02f, 0.06f, 0.72f),
+            Color = new Color(0.02f, 0.024f, 0.052f, 0.78f),
             Visible = false
         };
-        _expandOverlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _expandOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_expandOverlay);
 
         var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _expandOverlay.AddChild(center);
 
-        var card = new PanelContainer { CustomMinimumSize = new Vector2(316, 266) };
-        var sb = new StyleBoxFlat
+        var card = new PanelContainer
         {
-            BgColor = new Color(0.07f, 0.05f, 0.12f, 0.94f),
-            BorderColor = new Color("#ff7e29", 0.55f),
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 5,
-            CornerRadiusTopRight = 5,
-            CornerRadiusBottomLeft = 5,
-            CornerRadiusBottomRight = 5,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 10,
-            ContentMarginBottom = 10
+            CustomMinimumSize = new Vector2(332, 276),
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
         };
-        card.AddThemeStyleboxOverride("panel", sb);
+        card.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelModalVeil(18, 14));
         center.AddChild(card);
 
         var col = new VBoxContainer();
@@ -181,13 +153,15 @@ public partial class DungeonMinimapHud : CanvasLayer
         col.AddChild(header);
 
         _expandTitle = new Label { Text = "1-1 · 血月墓缘  (1/5)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        GothicUiTheme.StyleLabel(_expandTitle, 13, GothicUiTheme.TextGold, 2);
+        GothicUiTheme.StyleCinemaLabel(_expandTitle, 12, new Color("#f6d294"), glyphSpacing: 2);
         header.AddChild(_expandTitle);
 
-        var closeBtn = GothicUiTheme.CreateGothicButton("关闭", 9);
-        closeBtn.CustomMinimumSize = new Vector2(44, 20);
+        var closeBtn = GothicUiTheme.CreateGothicButton("关闭", 9, accentEmber: false, glyphSpacing: 2);
+        closeBtn.CustomMinimumSize = new Vector2(46, 21);
         closeBtn.Pressed += () => SetExpanded(false);
         header.AddChild(closeBtn);
+
+        col.AddChild(GothicUiTheme.CreateCenterDivider(260f, 8f));
 
         _expandCanvas = new Control { CustomMinimumSize = new Vector2(286, 196) };
         col.AddChild(_expandCanvas);
@@ -197,7 +171,7 @@ public partial class DungeonMinimapHud : CanvasLayer
             Text = "点击任意已清空房间可 1 秒余烬传送  ·  按 Tab 关闭",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(_expandStatus, 9, GothicUiTheme.TextMuted, 1);
+        GothicUiTheme.StyleCinemaLabel(_expandStatus, 9, new Color("#aca4b6"), glyphSpacing: 0);
         col.AddChild(_expandStatus);
     }
 
@@ -300,24 +274,25 @@ public partial class DungeonMinimapHud : CanvasLayer
                     BorderWidthRight = isCurrent ? 2 : 1,
                     BorderWidthTop = isCurrent ? 2 : 1,
                     BorderWidthBottom = isCurrent ? 2 : 1,
-                    CornerRadiusTopLeft = 3,
-                    CornerRadiusTopRight = 3,
-                    CornerRadiusBottomLeft = 3,
-                    CornerRadiusBottomRight = 3
+                    CornerRadiusTopLeft = 0,
+                    CornerRadiusTopRight = 0,
+                    CornerRadiusBottomLeft = 0,
+                    CornerRadiusBottomRight = 0
                 };
                 var hoverSb = (StyleBoxFlat)sb.Duplicate();
                 if (canTeleport)
-                    hoverSb.BorderColor = GothicUiTheme.TextGold;
+                    hoverSb.BorderColor = new Color("#f6d294");
                 btn.AddThemeStyleboxOverride("normal", sb);
                 btn.AddThemeStyleboxOverride("hover", hoverSb);
                 btn.AddThemeStyleboxOverride("pressed", hoverSb);
 
                 string shortName = room.Type == RoomType.Combat ? (room.Cleared ? "已清" : "战斗") : room.DisplayName[..Math.Min(2, room.DisplayName.Length)];
-                btn.Text = isCurrent ? "● 当前" : shortName;
-                var (f, sz) = GothicUiTheme.GetPixelFont(9);
-                if (f != null) btn.AddThemeFontOverride("font", f);
-                btn.AddThemeFontSizeOverride("font_size", sz);
+                btn.Text = isCurrent ? "当前" : shortName;
+                var serif = GothicUiTheme.GetSerifMenuFont(extraGlyphSpacing: 1);
+                if (serif != null) btn.AddThemeFontOverride("font", serif);
+                btn.AddThemeFontSizeOverride("font_size", 9);
                 btn.AddThemeColorOverride("font_color", isCurrent ? Colors.White : (room.Cleared ? theme : GothicUiTheme.TextMuted));
+                btn.AddThemeConstantOverride("outline_size", 0);
 
                 Vector2I target = room.GridPos;
                 btn.Pressed += () =>
@@ -346,10 +321,10 @@ public partial class DungeonMinimapHud : CanvasLayer
                     BorderWidthRight = 1,
                     BorderWidthTop = 1,
                     BorderWidthBottom = 1,
-                    CornerRadiusTopLeft = 2,
-                    CornerRadiusTopRight = 2,
-                    CornerRadiusBottomLeft = 2,
-                    CornerRadiusBottomRight = 2
+                    CornerRadiusTopLeft = 0,
+                    CornerRadiusTopRight = 0,
+                    CornerRadiusBottomLeft = 0,
+                    CornerRadiusBottomRight = 0
                 };
                 panel.AddThemeStyleboxOverride("panel", sb);
                 container.AddChild(panel);

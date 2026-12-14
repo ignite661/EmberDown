@@ -24,9 +24,12 @@ public partial class DungeonSessionController : Node2D
     [Signal] public delegate void BannerMessageEventHandler(string message, float duration);
     [Signal] public delegate void RoomChangedEventHandler(string roomLabel, int clearedCount, int totalCount);
     [Signal] public delegate void FloorChangedEventHandler(string floorTitle, int subFloor, int totalRooms);
+    [Signal] public delegate void StarMapReadyChangedEventHandler(bool readyToChoose);
     [Signal] public delegate void BossEncounterChangedEventHandler(EnemyController boss);
     [Signal] public delegate void RunEndedEventHandler(bool victory, int runCoins, int bonusCoins);
 
+    public ActMapGraph ActMap { get; private set; }
+    public ActMapNode CurrentMapNode { get; private set; }
     public DungeonFloorData Floor { get; private set; }
     public RoomNodeData CurrentRoom { get; private set; }
     public PlayerController Player { get; private set; }
@@ -36,6 +39,9 @@ public partial class DungeonSessionController : Node2D
     public int CurrentSubFloor { get; private set; } = 1;
     public int RunCoins { get; private set; }
     public int TotalRunKills { get; private set; }
+
+    public bool IsStarMapOpen => _starMapUi != null && _starMapUi.IsOpen;
+    public bool IsModalOpen => _choiceModal != null && _choiceModal.IsOpen;
 
     private int _runSeed;
 
@@ -77,12 +83,13 @@ public partial class DungeonSessionController : Node2D
     private bool _runFinished;
     private bool _transitioning;
     private float _doorGraceTimer;
+    private float _autoOpenMapTimer = -1f;
 
     private CanvasLayer _overlayLayer;
     private ColorRect _fadeRect;
     private Label _tideTimerLabel;
     private Label _interactPrompt;
-    private DungeonMinimapHud _minimap;
+    private ActStarMapUi _starMapUi;
     private DungeonChoiceModal _choiceModal;
 
     private sealed class InteractiveProp
@@ -101,7 +108,16 @@ public partial class DungeonSessionController : Node2D
         RunCoins = 0;
         TotalRunKills = 0;
 
-        Floor = DungeonFloorGenerator.GenerateFloor(FloorBlueprint.CreateAct1Floor(CurrentSubFloor), _runSeed);
+        ActMap = ActMapGenerator.GenerateAct1(_runSeed);
+        // 兼容旧字段引用（当前整幕以 ActMap 11 列横向星图为主驱动）
+        Floor = new DungeonFloorData
+        {
+            ActNumber = ActMap.ActNumber,
+            SubFloor = 1,
+            ActTitle = $"{ActMap.ActRoman} · {ActMap.ActName}",
+            Seed = _runSeed,
+            FloorEnemyHpScale = 1.0f
+        };
         Relics = new RelicRuntime(_runSeed);
 
         Camera = new StageCamera
@@ -133,7 +149,7 @@ public partial class DungeonSessionController : Node2D
 
         Player = new PlayerController
         {
-            GlobalPosition = new Vector2(370f, 232f),
+            GlobalPosition = new Vector2(210f, 238f),
             CombatRoot = WorldEntities,
             Camera = Camera,
             Relics = Relics,
@@ -149,12 +165,12 @@ public partial class DungeonSessionController : Node2D
         _choiceModal = new DungeonChoiceModal { Name = "DungeonChoiceModal" };
         AddChild(_choiceModal);
 
-        _minimap = new DungeonMinimapHud { Name = "DungeonMinimapHud" };
-        _minimap.RequestFastTravel += OnFastTravelRequested;
-        AddChild(_minimap);
-        _minimap.Bind(Floor, Floor.StartPos);
+        _starMapUi = new ActStarMapUi { Name = "ActStarMapUi" };
+        _starMapUi.NodeSelected += OnStarMapNodeSelected;
+        _starMapUi.MapClosed += OnStarMapClosed;
+        AddChild(_starMapUi);
 
-        EnterRoom(Floor.StartPos, DoorDirection.None);
+        EnterMapNode(ActMap.CurrentNode);
     }
 
     private void AddRunCoins(int delta)
@@ -171,32 +187,100 @@ public partial class DungeonSessionController : Node2D
         return true;
     }
 
-    private void DescendToNextFloor()
+    public override void _UnhandledInput(InputEvent @event)
     {
-        if (_transitioning || _runFinished || CurrentSubFloor >= FloorBlueprint.Act1TotalFloors) return;
-        _transitioning = true;
-        Player.SetCombatInputEnabled(false);
-        AudioManager.Instance?.PlaySfx("stage_clear", 0.04f, -6f);
+        if (_runFinished || _transitioning || Player == null || Player.IsDead)
+            return;
+        if (_choiceModal != null && _choiceModal.IsOpen)
+            return;
 
-        var tw = CreateTween();
-        tw.TweenProperty(_fadeRect, "color:a", 1f, 0.24f);
-        tw.TweenCallback(Callable.From(() =>
+        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.Tab)
         {
-            CurrentSubFloor++;
-            var bp = FloorBlueprint.CreateAct1Floor(CurrentSubFloor);
-            Floor = DungeonFloorGenerator.GenerateFloor(bp, _runSeed + CurrentSubFloor * 104729);
-            Floor.RunCoins = RunCoins;
-            _minimap?.Bind(Floor, Floor.StartPos);
-            EmitSignal(SignalName.FloorChanged, Floor.ActTitle, CurrentSubFloor, Floor.Rooms.Count);
-            EnterRoom(Floor.StartPos, DoorDirection.None);
-        }));
-        tw.TweenProperty(_fadeRect, "color:a", 0f, 0.28f);
-        tw.TweenCallback(Callable.From(() =>
+            ToggleStarMapFromUi();
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    public void ToggleStarMapFromUi()
+    {
+        if (_runFinished || _transitioning || _starMapUi == null || ActMap == null)
+            return;
+        if (_choiceModal != null && _choiceModal.IsOpen)
+            return;
+
+        if (_starMapUi.IsOpen)
         {
-            _transitioning = false;
-            if (!_runFinished && Player != null && !Player.IsDead)
-                Player.SetCombatInputEnabled(true);
-        }));
+            _starMapUi.Close();
+            return;
+        }
+
+        _autoOpenMapTimer = -1f;
+        bool canSelect = CanSelectNextStarNow();
+        OpenStarMap(canSelect);
+    }
+
+    private bool CanSelectNextStarNow()
+    {
+        if (_inCombat || _runFinished || CurrentMapNode == null || CurrentRoom == null)
+            return false;
+        if (CurrentMapNode.IsBossNode || CurrentMapNode.NextNodeIds.Count == 0)
+            return false;
+        return CurrentRoom.Cleared;
+    }
+
+    private void OpenStarMap(bool allowSelection, string customHint = null)
+    {
+        if (_starMapUi == null || ActMap == null || _starMapUi.IsOpen)
+            return;
+
+        _interactPrompt.Visible = false;
+        Player?.SetCombatInputEnabled(false);
+        _starMapUi.Open(ActMap, allowSelection, customHint);
+    }
+
+    private void OnStarMapClosed()
+    {
+        _doorGraceTimer = 0.28f;
+        if (!_runFinished && !_transitioning && Player != null && !Player.IsDead && (_choiceModal == null || !_choiceModal.IsOpen))
+            Player.SetCombatInputEnabled(true);
+    }
+
+    private void OnStarMapNodeSelected(ActMapNode chosen)
+    {
+        if (chosen == null || _runFinished) return;
+
+        // 清除可能残余的旧门，随后在庭院北拱中央轰然破土升起专属哥特巨门！
+        foreach (var old in _doors)
+        {
+            if (IsInstanceValid(old))
+                old.QueueFree();
+        }
+        _doors.Clear();
+
+        var risingGate = new RoomDoor { Name = $"RisingGate_{chosen.Id}" };
+        Vector2 gatePos = new(_roomWidth * 0.5f, 124f);
+        risingGate.InitializeRisingGate(chosen, gatePos);
+        _roomVisualRoot.AddChild(risingGate);
+        _doors.Add(risingGate);
+
+        // 若玩家恰好站在门底正中央，轻柔向下让出半步空间方便观摩破土演出
+        if (Player != null && Player.GlobalPosition.DistanceTo(gatePos) < 42f)
+            Player.GlobalPosition = new Vector2(Player.GlobalPosition.X, MathF.Max(Player.GlobalPosition.Y, WalkMinY + 46f));
+
+        EmitSignal(SignalName.StarMapReadyChanged, false);
+        EmitSignal(SignalName.BannerMessage, $"命运之门破土开启 → 前往【{chosen.Room.DisplayName}】", 2.4f);
+
+        risingGate.PlayRiseFromGround(Camera, () =>
+        {
+            _doorGraceTimer = 0.15f;
+        });
+    }
+
+    private void ScheduleAutoStarMap(float delaySec)
+    {
+        if (!CanSelectNextStarNow()) return;
+        if (ActMap != null && ActMap.PendingNextNodeId >= 0) return;
+        _autoOpenMapTimer = delaySec;
     }
 
     private void BuildOverlays()
@@ -238,21 +322,42 @@ public partial class DungeonSessionController : Node2D
         _overlayLayer.AddChild(_fadeRect);
     }
 
-    private void EnterRoom(Vector2I targetPos, DoorDirection enteredFromDoor)
+    private void EnterMapNode(ActMapNode node)
     {
-        var next = Floor.GetRoom(targetPos);
-        if (next == null) return;
+        if (node == null) return;
 
-        CurrentRoom = next;
+        CurrentMapNode = node;
+        CurrentRoom = node.Room;
         CurrentRoom.Visited = true;
         CurrentRoom.Discovered = true;
-        DungeonFloorGenerator.DiscoverNeighbors(Floor, CurrentRoom);
+        ActMap.CurrentNodeId = node.Id;
+        ActMap.PendingNextNodeId = -1;
+        if (!ActMap.VisitedOrder.Contains(node.Id))
+            ActMap.VisitedOrder.Add(node.Id);
+
+        // 随横向推进列数平滑提升难度基准（Col 0 轻松热身 -> Col 10 关底熔炉屠夫）
+        CurrentSubFloor = Math.Clamp(1 + node.Column / 2, 1, 5);
+        Floor.FloorEnemyHpScale = node.Column switch
+        {
+            0 => 0.80f,
+            1 => 0.90f,
+            2 => 0.98f,
+            3 => 1.06f,
+            4 => 1.10f,
+            5 => 1.15f,
+            6 => 1.22f,
+            7 => 1.30f,
+            8 => 1.38f,
+            _ => 1.45f
+        };
 
         // 清理上一房间的环境、门、残余子弹/尸体/预警（保留唯一主角！）
         ClearCurrentRoomObjects();
+        _autoOpenMapTimer = -1f;
         EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
+        EmitSignal(SignalName.StarMapReadyChanged, false);
 
-        _roomWidth = CurrentRoom.Type is RoomType.Boss or RoomType.Elite or RoomType.BloodTide or RoomType.Descent ? 800f : 740f;
+        _roomWidth = CurrentRoom.Type is RoomType.Boss or RoomType.Elite or RoomType.BloodTide ? 800f : 740f;
         Camera.Unlock();
         Camera.MinX = 320f;
         Camera.MaxX = MathF.Max(320f, _roomWidth - 320f);
@@ -260,38 +365,28 @@ public partial class DungeonSessionController : Node2D
 
         Color roomTint = CurrentRoom.Type switch
         {
-            RoomType.Treasure  => new Color(1.06f, 0.98f, 0.88f),
+            RoomType.Treasure  => new Color(1.08f, 1.00f, 0.86f),
             RoomType.Campfire  => new Color(1.08f, 0.94f, 0.86f),
             RoomType.Shop      => new Color(0.90f, 0.96f, 1.08f),
             RoomType.Event     => new Color(0.96f, 0.88f, 1.08f),
+            RoomType.Oracle    => new Color(1.04f, 0.95f, 1.12f),
             RoomType.BloodTide => new Color(1.12f, 0.84f, 0.88f),
-            RoomType.Descent   => new Color(1.08f, 0.90f, 0.84f),
             RoomType.Boss      => new Color(1.10f, 0.82f, 0.84f),
-            _ => CurrentSubFloor switch
-            {
-                2 => new Color(0.98f, 0.95f, 0.98f),
-                3 => new Color(1.03f, 0.92f, 0.94f),
-                4 => new Color(0.92f, 0.90f, 1.02f),
-                5 => new Color(1.06f, 0.86f, 0.88f),
-                _ => Colors.White
-            }
+            _ => node.Column >= 6 ? new Color(1.04f, 0.88f, 0.92f) : Colors.White
         };
 
         var env = new CemeteryEnvironment { Name = "CourtyardEnv" };
         _roomVisualRoot.AddChild(env);
         env.BuildCourtyard(_roomWidth, roomTint, Camera, CurrentRoom.RoomSeed);
 
-        // 生成四向实体哥特门
-        BuildRoomDoors();
-
-        // 根据推开的门放置玩家入口站位（重置物理插值防止跨房瞬间拖影！）
+        // 玩家从庭院偏左下方稳稳入场，重置物理插值防止拖影
         Player.SetWalkBounds(28f, _roomWidth - 28f, WalkMinY, WalkMaxY);
-        Player.GlobalPosition = GetEntryPosition(enteredFromDoor);
+        Player.GlobalPosition = new Vector2(180f, 246f);
         Player.ResetPhysicsInterpolation();
         Camera.SnapTo(new Vector2(Mathf.Clamp(Player.GlobalPosition.X, Camera.MinX, Camera.MaxX), Camera.FixedY));
         _doorGraceTimer = 0.55f;
 
-        // 构建房间功能设施或开战
+        // 构建房间功能设施或开战（星图选路后再从地底升起大门！）
         if (CurrentRoom.IsHostileRoom && !CurrentRoom.Cleared)
         {
             StartRoomCombat();
@@ -302,39 +397,24 @@ public partial class DungeonSessionController : Node2D
             _isTimedRoom = false;
             _tideTimerLabel.Visible = false;
             CurrentRoom.Cleared = true;
-            SetDoorsUnlocked(true);
             Player.SetExplorationSpeedBoost(true);
             BuildRoomFeatures();
+            EmitSignal(SignalName.StarMapReadyChanged, true);
 
-            if (CurrentRoom.Type == RoomType.Start)
+            string roomBanner = CurrentRoom.Type switch
             {
-                string floorBanner = CurrentSubFloor == 1
-                    ? $"{Floor.ActTitle} (1/5) — 推开哥特门探索地牢（Tab 地图传送）"
-                    : $"踏入 {Floor.ActTitle} ({CurrentSubFloor}/{FloorBlueprint.Act1TotalFloors})";
-                EmitSignal(SignalName.BannerMessage, floorBanner, CurrentSubFloor == 1 ? 3.0f : 2.2f);
-            }
-            else
-            {
-                EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName}", 1.5f);
-            }
+                RoomType.Treasure => "中期喘息圣棺 · 开启圣坛择取质变遗物",
+                RoomType.Oracle   => "稀世神谕圣堂 · 参悟神谕三赐",
+                RoomType.Shop     => "暗影黑市 · 补给完成后按 [Tab] 展星图启门",
+                RoomType.Campfire => "余烬篝火 · 休整回血或铸魂武器改造",
+                RoomType.Event    => "《神曲》碎片祭坛 · 走近按 [E] 审视",
+                _ => CurrentRoom.DisplayName
+            };
+            EmitSignal(SignalName.BannerMessage, roomBanner, 2.3f);
         }
 
-        _minimap?.UpdateState(CurrentRoom.GridPos, _inCombat);
-        EmitSignal(SignalName.RoomChanged, $"{Floor.ActNumber}-{Floor.SubFloor} · {CurrentRoom.DisplayName}", Floor.CountClearedRooms(), Floor.Rooms.Count);
-    }
-
-    private Vector2 GetEntryPosition(DoorDirection enteredFromDoor)
-    {
-        float midX = _roomWidth * 0.5f;
-        float midY = (WalkMinY + WalkMaxY) * 0.5f;
-        return enteredFromDoor switch
-        {
-            DoorDirection.North => new Vector2(midX, WalkMinY + 24f),
-            DoorDirection.South => new Vector2(midX, WalkMaxY - 24f),
-            DoorDirection.West  => new Vector2(56f, midY),
-            DoorDirection.East  => new Vector2(_roomWidth - 56f, midY),
-            _                   => new Vector2(midX, midY)
-        };
+        int stepIdx = node.Column + 1;
+        EmitSignal(SignalName.RoomChanged, $"{ActMap.ActRoman} · {stepIdx}/{ActMapGraph.TotalColumns} · {CurrentRoom.DisplayName}", stepIdx, ActMapGraph.TotalColumns);
     }
 
     private void ClearCurrentRoomObjects()
@@ -354,33 +434,6 @@ public partial class DungeonSessionController : Node2D
         {
             if (child == Player) continue;
             child.QueueFree();
-        }
-    }
-
-    private void BuildRoomDoors()
-    {
-        float midX = _roomWidth * 0.5f;
-        float midY = (WalkMinY + WalkMaxY) * 0.5f;
-
-        foreach (var dir in DoorDirectionExtensions.AllCardinals)
-        {
-            if ((CurrentRoom.Doors & dir) == 0) continue;
-            var neighbor = Floor.GetRoom(CurrentRoom.GridPos + dir.ToOffset());
-            if (neighbor == null) continue;
-
-            Vector2 pos = dir switch
-            {
-                DoorDirection.North => new Vector2(midX, 122f),
-                DoorDirection.South => new Vector2(midX, 344f),
-                DoorDirection.West  => new Vector2(18f, midY),
-                DoorDirection.East  => new Vector2(_roomWidth - 18f, midY),
-                _ => Vector2.Zero
-            };
-
-            var door = new RoomDoor { Name = $"Door_{dir}" };
-            door.Initialize(dir, neighbor, pos);
-            _roomVisualRoot.AddChild(door);
-            _doors.Add(door);
         }
     }
 
@@ -578,45 +631,50 @@ public partial class DungeonSessionController : Node2D
         }
         else
         {
-            // 普通清剿战斗房（按层数与深度平滑抬升：1-1 轻松暖手 -> 1-2 冥犬入场 -> 1-4/1-5 高压三兵种协同）
+            // 普通清剿战斗房：Col 0 利落暖手两波速战 -> 随横向推进平滑抬升兵种协同！
             _isTimedRoom = false;
             _tideTimerLabel.Visible = false;
-            int tier = CurrentSubFloor + (depth >= 3 ? 1 : 0);
-            _maxConcurrentEnemies = Math.Clamp(5 + tier, 6, 10);
+            int col = CurrentMapNode?.Column ?? 0;
+            int tier = CurrentSubFloor + (col >= 5 ? 1 : 0);
+            _maxConcurrentEnemies = col == 0 ? 5 : Math.Clamp(5 + tier, 6, 10);
             _tokenPool.Configure(maxMelee: 2, maxRanged: 2, meleeStagger: 0.30f, rangedStagger: 0.45f);
 
-            float endT = 7.5f + CurrentSubFloor * 1.6f + depth * 1.4f;
+            float endT = col == 0 ? 4.4f : (7.0f + col * 0.85f);
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "zombie_melee",
                 StartTime = 0.35f, EndTime = endT,
-                Interval = MathF.Max(2.6f, 4.1f - CurrentSubFloor * 0.22f), IntervalDecay = 0.16f, MinInterval = 2.2f,
+                Interval = col == 0 ? 3.2f : MathF.Max(2.6f, 4.1f - CurrentSubFloor * 0.22f),
+                IntervalDecay = 0.16f, MinInterval = 2.2f,
                 MinCount = 2, MaxCount = tier >= 3 ? 3 : 2, ClusterRadius = 48f, NextSpawnAt = 0.35f
             });
 
-            if (CurrentSubFloor >= 1 && (depth >= 2 || CurrentSubFloor >= 2))
+            if (col >= 1)
             {
                 _tracks.Add(new ActiveTrack
                 {
                     EnemyId = "skeleton_ranged",
-                    StartTime = 2.2f, EndTime = endT,
-                    Interval = MathF.Max(4.2f, 6.5f - CurrentSubFloor * 0.32f), IntervalDecay = 0.20f, MinInterval = 3.8f,
-                    MinCount = 1, MaxCount = tier >= 4 ? 2 : 1, ClusterRadius = 125f, NextSpawnAt = 2.2f
+                    StartTime = 2.0f, EndTime = endT,
+                    Interval = MathF.Max(4.2f, 6.4f - CurrentSubFloor * 0.32f), IntervalDecay = 0.20f, MinInterval = 3.8f,
+                    MinCount = 1, MaxCount = tier >= 4 ? 2 : 1, ClusterRadius = 125f, NextSpawnAt = 2.0f
                 });
             }
 
-            if (CurrentSubFloor >= 2 || depth >= 3)
+            if (col >= 2)
             {
                 _tracks.Add(new ActiveTrack
                 {
                     EnemyId = "hell_hound",
-                    StartTime = 3.6f, EndTime = endT,
-                    Interval = MathF.Max(4.0f, 6.6f - CurrentSubFloor * 0.35f), IntervalDecay = 0.22f, MinInterval = 3.6f,
-                    MinCount = 1, MaxCount = tier >= 5 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 3.6f
+                    StartTime = 3.4f, EndTime = endT,
+                    Interval = MathF.Max(4.0f, 6.5f - CurrentSubFloor * 0.35f), IntervalDecay = 0.22f, MinInterval = 3.6f,
+                    MinCount = 1, MaxCount = tier >= 5 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 3.4f
                 });
             }
 
-            EmitSignal(SignalName.BannerMessage, $"{CurrentRoom.DisplayName} — 肃清裂土魔物！", 1.7f);
+            string combatMsg = col == 0
+                ? "ACT I · 万魔殿 — 肃清裂土魔物后展开命运星图（随时按 Tab 预览）"
+                : $"{CurrentRoom.DisplayName} — 肃清裂土魔物！";
+            EmitSignal(SignalName.BannerMessage, combatMsg, col == 0 ? 2.8f : 1.7f);
         }
     }
 
@@ -834,43 +892,41 @@ public partial class DungeonSessionController : Node2D
         {
             _runFinished = true;
             EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
+            EmitSignal(SignalName.StarMapReadyChanged, false);
             Player?.SetCombatInputEnabled(false);
             AudioManager.Instance?.PlaySfx("stage_clear", 0f, -4f);
             int bonus = 25;
             GameManager.Instance?.CompleteStage(1, RunCoins, victory: true);
-            EmitSignal(SignalName.BannerMessage, "熔炉屠夫伏诛！Act I 五层血月地狱全破！", 3.2f);
+            EmitSignal(SignalName.BannerMessage, "熔炉屠夫伏诛！Act I 万魔殿全破！", 3.4f);
             EmitSignal(SignalName.RunEnded, true, RunCoins, bonus);
             return;
         }
 
-        if (CurrentRoom.Type == RoomType.Descent)
-        {
-            SpawnPickup(PickupType.Coin, 5, new Vector2(_roomWidth * 0.5f + 46f, 238f), magnet: true);
-            if (CurrentSubFloor % 2 == 0)
-                SpawnPickup(PickupType.Health, 1, new Vector2(_roomWidth * 0.5f - 46f, 238f), magnet: false);
-            BuildDescentPortal(new Vector2(_roomWidth * 0.5f, 224f));
-        }
-
         if (CurrentRoom.Type == RoomType.Elite)
         {
-            // 精英房通关：必掉 +1 血心、+6G 赏金，并升起猩红遗物石台（3 选 1 质变遗物！）
+            // 精英房通关：必掉 +1 血心、高额赏金（炽焰精英额外加赏），升起猩红遗物石台，拾完自动展星图！
+            int bounty = (CurrentMapNode != null && CurrentMapNode.HasFlameSeal) ? 10 : 6;
             SpawnPickup(PickupType.Health, 1, new Vector2(_roomWidth * 0.5f - 44f, 238f), magnet: false);
-            SpawnPickup(PickupType.Coin, 6, new Vector2(_roomWidth * 0.5f + 44f, 238f), magnet: true);
+            SpawnPickup(PickupType.Coin, bounty, new Vector2(_roomWidth * 0.5f + 44f, 238f), magnet: true);
             BuildEliteRelicAltar(new Vector2(_roomWidth * 0.5f, 224f));
         }
 
-        SetDoorsUnlocked(true);
         Player.SetExplorationSpeedBoost(true);
         AudioManager.Instance?.PlaySfx("pickup", 0.04f, -6f);
-        string clearMsg = CurrentRoom.Type switch
+        EmitSignal(SignalName.StarMapReadyChanged, true);
+
+        if (CurrentRoom.Type == RoomType.Elite)
         {
-            RoomType.Descent => $"守关肃清！深渊传送门已开启（按 E 下潜至 1-{CurrentSubFloor + 1}）",
-            RoomType.Elite => "猩红精英伏诛！拾取石台遗物（移速 +35%）",
-            _ => "庭院肃清！哥特门符文已点亮（移速 +35%）"
-        };
-        EmitSignal(SignalName.BannerMessage, clearMsg, 2.3f);
-        _minimap?.UpdateState(CurrentRoom.GridPos, combatLocked: false);
-        EmitSignal(SignalName.RoomChanged, $"{Floor.ActNumber}-{Floor.SubFloor} · {CurrentRoom.DisplayName}", Floor.CountClearedRooms(), Floor.Rooms.Count);
+            EmitSignal(SignalName.BannerMessage, "猩红精英伏诛！拾取遗物后自动展开命运星图", 2.4f);
+        }
+        else
+        {
+            EmitSignal(SignalName.BannerMessage, "庭院肃清！命运星图即将展开……", 1.8f);
+            ScheduleAutoStarMap(0.95f);
+        }
+
+        int stepIdx = (CurrentMapNode?.Column ?? 0) + 1;
+        EmitSignal(SignalName.RoomChanged, $"{ActMap.ActRoman} · {stepIdx}/{ActMapGraph.TotalColumns} · {CurrentRoom.DisplayName}", stepIdx, ActMapGraph.TotalColumns);
     }
 
     private void SpawnPickup(PickupType type, int val, Vector2 pos, bool magnet)
@@ -902,9 +958,8 @@ public partial class DungeonSessionController : Node2D
                     BuildEliteRelicAltar(new Vector2(midX, midY));
                 break;
 
-            case RoomType.Descent:
-                if (CurrentSubFloor < FloorBlueprint.Act1TotalFloors)
-                    BuildDescentPortal(new Vector2(midX, midY));
+            case RoomType.Oracle:
+                BuildOracleAltar(new Vector2(midX, midY));
                 break;
 
             case RoomType.Shop:
@@ -975,6 +1030,7 @@ public partial class DungeonSessionController : Node2D
                     FloatingText.Spawn(WorldEntities, Player.GlobalPosition + new Vector2(0, -34), summary, new Color("#ffd166"), 11);
                     EmitSignal(SignalName.BannerMessage, summary, 2.2f);
                     EndModalInteraction();
+                    ScheduleAutoStarMap(0.60f);
                 });
             }
         });
@@ -1036,48 +1092,76 @@ public partial class DungeonSessionController : Node2D
                         FloatingText.Spawn(WorldEntities, Player.GlobalPosition + new Vector2(0, -34), $"获得遗物：{picked.DisplayName}", picked.AccentColor, 11);
                         EmitSignal(SignalName.BannerMessage, $"已铭刻遗物【{picked.DisplayName}】", 2.2f);
                         EndModalInteraction();
+                        ScheduleAutoStarMap(0.60f);
                     },
-                    onSkipped: () => EndModalInteraction());
+                    onSkipped: () =>
+                    {
+                        EndModalInteraction();
+                        ScheduleAutoStarMap(0.55f);
+                    });
             }
         });
     }
 
-    private void BuildDescentPortal(Vector2 pos)
+    private void BuildOracleAltar(Vector2 pos)
     {
         var holder = new Node2D { Position = pos };
         _roomVisualRoot.AddChild(holder);
 
-        // 深渊石环 + 炽橙漩涡占位传送门（可先回头逛完本层再按 E 下潜！）
-        holder.AddChild(new ColorRect { Position = new Vector2(-26, -8), Size = new Vector2(52, 18), Color = new Color("#1c142a") });
-        holder.AddChild(new ColorRect { Position = new Vector2(-22, -5), Size = new Vector2(44, 12), Color = new Color("#3c233a") });
-        var vortex = new ColorRect { Position = new Vector2(-16, -3), Size = new Vector2(32, 8), Color = new Color("#ff7e29", 0.88f) };
-        holder.AddChild(vortex);
+        // 圣金神谕祭台 + 悬浮全视星眼徽章 + 圣洁光柱
+        holder.AddChild(new ColorRect { Position = new Vector2(-28, -4), Size = new Vector2(56, 14), Color = new Color("#1d162c") });
+        holder.AddChild(new ColorRect { Position = new Vector2(-22, -8), Size = new Vector2(44, 6), Color = new Color("#6e593e") });
 
-        var beam = new ColorRect { Position = new Vector2(-12, -48), Size = new Vector2(24, 46), Color = new Color("#ff922b", 0.22f) };
+        var beam = new ColorRect
+        {
+            Position = new Vector2(-14, -72),
+            Size = new Vector2(28, 66),
+            Color = new Color("#ffe08a", CurrentRoom.FeatureConsumed ? 0.04f : 0.16f)
+        };
         holder.AddChild(beam);
 
-        var nextBp = FloorBlueprint.CreateAct1Floor(CurrentSubFloor + 1);
-        var tag = new Label
+        var oracleTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/StarMap/icon_node_oracle.png");
+        TextureRect emblem = null;
+        if (oracleTex != null)
         {
-            Text = $"▼ 深渊入口 · {nextBp.Title}",
-            Position = new Vector2(-84, -64),
-            Size = new Vector2(168, 16),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        GothicUiTheme.StyleLabel(tag, 10, new Color("#ffd166"), 2);
-        holder.AddChild(tag);
+            emblem = GothicUiTheme.CreateSizedTextureRect(oracleTex, new Vector2(-18, -46), new Vector2(36, 36));
+            emblem.Modulate = CurrentRoom.FeatureConsumed ? new Color(0.45f, 0.42f, 0.52f, 0.5f) : Colors.White;
+            holder.AddChild(emblem);
+        }
 
-        var tw = vortex.CreateTween().SetLoops();
-        tw.TweenProperty(vortex, "modulate:a", 0.45f, 0.55f);
-        tw.TweenProperty(vortex, "modulate:a", 1.0f, 0.55f);
+        if (!CurrentRoom.FeatureConsumed && emblem != null)
+        {
+            var tw = emblem.CreateTween().SetLoops();
+            tw.TweenProperty(emblem, "position:y", -52f, 1.15f).SetTrans(Tween.TransitionType.Sine);
+            tw.TweenProperty(emblem, "position:y", -44f, 1.15f).SetTrans(Tween.TransitionType.Sine);
+        }
 
         _interactables.Add(new InteractiveProp
         {
             Visual = holder,
             Position = pos,
-            PromptText = $"[E] 踏入深渊传送门 → 前往 {nextBp.Title}",
-            CanUse = () => !_transitioning && CurrentSubFloor < FloorBlueprint.Act1TotalFloors,
-            OnInteract = DescendToNextFloor
+            PromptText = "[E] 聆听《神曲》神谕（稀世三赐 · 择一铭刻）",
+            CanUse = () => !CurrentRoom.FeatureConsumed,
+            OnInteract = () =>
+            {
+                BeginModalInteraction();
+                AudioManager.Instance?.PlaySfx("starmap_star_oracle", 0.02f, -5f);
+                _choiceModal.ShowOracleBlessing(
+                    Player,
+                    Relics,
+                    addCoins: amt => OnCoinPicked(amt),
+                    summary =>
+                    {
+                        CurrentRoom.FeatureConsumed = true;
+                        beam.Color = new Color("#ffe08a", 0.04f);
+                        if (emblem != null)
+                            emblem.Modulate = new Color(0.45f, 0.42f, 0.52f, 0.5f);
+                        FloatingText.Spawn(WorldEntities, Player.GlobalPosition + new Vector2(0, -36), summary, new Color("#ffe08a"), 11);
+                        EmitSignal(SignalName.BannerMessage, summary, 2.6f);
+                        EndModalInteraction();
+                        ScheduleAutoStarMap(0.65f);
+                    });
+            }
         });
     }
 
@@ -1135,8 +1219,13 @@ public partial class DungeonSessionController : Node2D
                         FloatingText.Spawn(WorldEntities, Player.GlobalPosition + new Vector2(0, -34), $"获得遗物：{picked.DisplayName}", picked.AccentColor, 11);
                         EmitSignal(SignalName.BannerMessage, $"已铭刻遗物【{picked.DisplayName}】", 2.2f);
                         EndModalInteraction();
+                        ScheduleAutoStarMap(0.60f);
                     },
-                    onSkipped: () => EndModalInteraction());
+                    onSkipped: () =>
+                    {
+                        EndModalInteraction();
+                        ScheduleAutoStarMap(0.55f);
+                    });
             }
         });
     }
@@ -1307,7 +1396,11 @@ public partial class DungeonSessionController : Node2D
                     ev,
                     canChoose: optIdx => CanChooseEventOption(ev.Id, optIdx),
                     resolveOption: optIdx => ResolveEventOption(ev, optIdx, rune),
-                    onFinished: () => EndModalInteraction());
+                    onFinished: () =>
+                    {
+                        EndModalInteraction();
+                        ScheduleAutoStarMap(0.60f);
+                    });
             }
         });
     }
@@ -1374,8 +1467,13 @@ public partial class DungeonSessionController : Node2D
                                 Relics.AddRelic(picked.Id, Player);
                                 FloatingText.Spawn(WorldEntities, Player.GlobalPosition + new Vector2(0, -34), $"继承遗物：{picked.DisplayName}", picked.AccentColor, 11);
                                 EndModalInteraction();
+                                ScheduleAutoStarMap(0.60f);
                             },
-                            onSkipped: () => EndModalInteraction());
+                            onSkipped: () =>
+                            {
+                                EndModalInteraction();
+                                ScheduleAutoStarMap(0.55f);
+                            });
                         return ("", true);
                     }
                     OnCoinPicked(14);
@@ -1488,8 +1586,23 @@ public partial class DungeonSessionController : Node2D
             return;
         }
 
-        if (_transitioning || (_choiceModal != null && _choiceModal.IsOpen))
+        if (_transitioning || (_choiceModal != null && _choiceModal.IsOpen) || (_starMapUi != null && _starMapUi.IsOpen))
             return;
+
+        // 清房/搜刮完成后顺滑自动展开命运星图择路
+        if (_autoOpenMapTimer > 0f)
+        {
+            _autoOpenMapTimer -= dt;
+            if (_autoOpenMapTimer <= 0f)
+            {
+                _autoOpenMapTimer = -1f;
+                if (CanSelectNextStarNow() && ActMap.PendingNextNodeId < 0)
+                {
+                    OpenStarMap(allowSelection: true);
+                    return;
+                }
+            }
+        }
 
         // 检查最近可交互机关（按 E 触发）
         InteractiveProp nearest = null;
@@ -1520,46 +1633,38 @@ public partial class DungeonSessionController : Node2D
             _interactPrompt.Visible = false;
         }
 
-        // 检查实体门穿行
+        // 检查破土升起的哥特巨门穿行
         if (_doorGraceTimer <= 0f)
         {
             foreach (var door in _doors)
             {
-                if (door.IsPlayerInsideTrigger(Player.GlobalPosition))
+                if (door.IsPlayerInsideTrigger(Player.GlobalPosition) && door.TargetMapNode != null)
                 {
-                    TransitionToRoom(door.TargetRoom.GridPos, door.Direction.Opposite());
+                    TransitionToMapNode(door.TargetMapNode);
                     break;
                 }
             }
         }
     }
 
-    private void OnFastTravelRequested(Vector2I targetGridPos)
+    private void TransitionToMapNode(ActMapNode targetNode)
     {
-        if (_inCombat || _transitioning || _runFinished || (_choiceModal != null && _choiceModal.IsOpen)) return;
-        var room = Floor.GetRoom(targetGridPos);
-        if (room == null || !room.Cleared || targetGridPos == CurrentRoom.GridPos) return;
-
-        AudioManager.Instance?.PlaySfx("dodge_roll", 0.04f, -6f);
-        TransitionToRoom(targetGridPos, DoorDirection.None);
-    }
-
-    private void TransitionToRoom(Vector2I targetGridPos, DoorDirection enteredFromDoor)
-    {
+        if (targetNode == null || _transitioning) return;
         _transitioning = true;
+        _autoOpenMapTimer = -1f;
         Player.SetCombatInputEnabled(false);
 
         var tw = CreateTween();
-        tw.TweenProperty(_fadeRect, "color:a", 1f, 0.14f);
+        tw.TweenProperty(_fadeRect, "color:a", 1f, 0.16f);
         tw.TweenCallback(Callable.From(() =>
         {
-            EnterRoom(targetGridPos, enteredFromDoor);
+            EnterMapNode(targetNode);
         }));
-        tw.TweenProperty(_fadeRect, "color:a", 0f, 0.16f);
+        tw.TweenProperty(_fadeRect, "color:a", 0f, 0.18f);
         tw.TweenCallback(Callable.From(() =>
         {
             _transitioning = false;
-            if (!_runFinished && Player != null && !Player.IsDead)
+            if (!_runFinished && Player != null && !Player.IsDead && !IsStarMapOpen && !IsModalOpen)
                 Player.SetCombatInputEnabled(true);
         }));
     }

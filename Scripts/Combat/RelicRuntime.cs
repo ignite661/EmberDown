@@ -512,7 +512,7 @@ public sealed class RelicRuntime
             var wave = new Projectile();
             wave.Initialize(
                 ctx.Player.GlobalPosition + new Vector2(ctx.Facing * 18f, 0f),
-                muzzleHeight: 28f,
+                muzzleHeight: 23f,
                 direction: new Vector2(ctx.Facing, 0f),
                 speed: 345f,
                 damage: 4,

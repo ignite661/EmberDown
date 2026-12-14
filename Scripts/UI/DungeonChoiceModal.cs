@@ -33,19 +33,23 @@ public partial class DungeonChoiceModal : CanvasLayer
 
         _backdrop = new ColorRect
         {
-            Color = new Color(0.03f, 0.02f, 0.06f, 0.80f),
+            Color = new Color(0.02f, 0.024f, 0.052f, 0.84f),
             Visible = false,
             MouseFilter = Control.MouseFilterEnum.Stop
         };
-        _backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_backdrop);
 
         _center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _backdrop.AddChild(_center);
 
-        _card = new PanelContainer { CustomMinimumSize = new Vector2(560, 260) };
-        _card.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelGothic(14, 12));
+        _card = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(560, 260),
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
+        };
+        _card.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelModalVeil(20, 16));
         _center.AddChild(_card);
 
         _content = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -107,9 +111,9 @@ public partial class DungeonChoiceModal : CanvasLayer
         Action<RelicDefinition> onPicked,
         Action onSkipped = null)
     {
-        ResetContent(new Vector2(586, 278), GothicUiTheme.PanelEmber(14, 12));
+        ResetContent(new Vector2(588, 286), GothicUiTheme.PanelModalVeil(20, 16));
 
-        AddHeader(title, subtitle, GothicUiTheme.TextGold);
+        AddHeader(title, subtitle, new Color("#f6d294"));
 
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 10);
@@ -148,17 +152,17 @@ public partial class DungeonChoiceModal : CanvasLayer
             topRow.AddChild(metaCol);
 
             var nameLbl = new Label { Text = relic.DisplayName, ClipText = true };
-            GothicUiTheme.StyleLabel(nameLbl, 11, relic.Rarity == RelicRarity.Cursed ? new Color("#ff5c77") : Colors.White, 2);
+            GothicUiTheme.StyleCinemaLabel(nameLbl, 11, relic.Rarity == RelicRarity.Cursed ? new Color("#ff6882") : new Color("#f2ece4"), glyphSpacing: 1);
             metaCol.AddChild(nameLbl);
 
             string rarityTag = relic.Rarity switch
             {
-                RelicRarity.Cursed => $"【诅咒】· {relic.CategoryLabel}",
+                RelicRarity.Cursed => $"诅咒 · {relic.CategoryLabel}",
                 RelicRarity.Rare => $"稀有 · {relic.CategoryLabel}",
                 _ => $"常规 · {relic.CategoryLabel}"
             };
             var tagLbl = new Label { Text = rarityTag };
-            GothicUiTheme.StyleLabel(tagLbl, 8, relic.AccentColor, 1);
+            GothicUiTheme.StyleCinemaLabel(tagLbl, 8, relic.AccentColor, glyphSpacing: 1);
             metaCol.AddChild(tagLbl);
 
             // 机制效果描述
@@ -168,7 +172,7 @@ public partial class DungeonChoiceModal : CanvasLayer
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 SizeFlagsVertical = Control.SizeFlags.ExpandFill
             };
-            GothicUiTheme.StyleLabel(descLbl, 9, GothicUiTheme.TextPrimary, 1);
+            GothicUiTheme.StyleCinemaLabel(descLbl, 9, new Color("#e2dad0"), glyphSpacing: 0);
             col.AddChild(descLbl);
 
             // 碎片化世界观短句
@@ -177,11 +181,11 @@ public partial class DungeonChoiceModal : CanvasLayer
                 Text = relic.FlavorQuote,
                 AutowrapMode = TextServer.AutowrapMode.WordSmart
             };
-            GothicUiTheme.StyleLabel(quoteLbl, 8, new Color("#9f94b5"), 1);
+            GothicUiTheme.StyleCinemaLabel(quoteLbl, 8, new Color("#9f99ac"), glyphSpacing: 0);
             col.AddChild(quoteLbl);
 
-            var btn = GothicUiTheme.CreateGothicButton($"[{keyNum}] 携入行囊", 9, accentEmber: relic.Rarity != RelicRarity.Cursed);
-            btn.CustomMinimumSize = new Vector2(0, 24);
+            var btn = GothicUiTheme.CreateGothicButton($"[{keyNum}] 携入行囊", 9, accentEmber: relic.Rarity != RelicRarity.Cursed, glyphSpacing: 2);
+            btn.CustomMinimumSize = new Vector2(0, 25);
             btn.Pressed += pick;
             col.AddChild(btn);
         }
@@ -207,8 +211,8 @@ public partial class DungeonChoiceModal : CanvasLayer
     // ==================== 2. 篝火休整 / 余烬铸魂（武器改造二选一） ====================
     public void ShowCampfireChoice(PlayerController player, RelicRuntime relics, Action<string> onResolved)
     {
-        ResetContent(new Vector2(468, 224), GothicUiTheme.PanelEmber(14, 12));
-        AddHeader("◆ 余烬篝火 ◆", "在下一场血战前，择一赐福", GothicUiTheme.TextEmber);
+        ResetContent(new Vector2(476, 238), GothicUiTheme.PanelModalVeil(20, 16));
+        AddHeader("余烬篝火", "在下一场血战前，择一赐福", new Color("#f6ba72"));
 
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 14);
@@ -248,8 +252,8 @@ public partial class DungeonChoiceModal : CanvasLayer
 
     private void ShowCampfireWeaponSelect(PlayerController player, RelicRuntime relics, Action<string> onResolved)
     {
-        ResetContent(new Vector2(560, 236), GothicUiTheme.PanelEmber(14, 12));
-        AddHeader("◆ 选择要重铸的武装 ◆", "升级伤害 + 解锁专属机制质变改造", GothicUiTheme.TextGold);
+        ResetContent(new Vector2(566, 250), GothicUiTheme.PanelModalVeil(20, 16));
+        AddHeader("选择要重铸的武装", "升级伤害 · 解锁专属机制质变改造", new Color("#f6d294"));
 
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 10);
@@ -296,8 +300,8 @@ public partial class DungeonChoiceModal : CanvasLayer
     private void ShowCampfireModSelect(PlayerController player, RelicRuntime relics, string weaponId, string weaponName, Action<string> onResolved)
     {
         var mods = RelicCatalog.GetModsForWeapon(weaponId);
-        ResetContent(new Vector2(492, 236), GothicUiTheme.PanelEmber(14, 12));
-        AddHeader($"◆ {weaponName} · 质变分支二选一 ◆", "重铸同时提升武器等级 +1，彻底改变战斗手感", GothicUiTheme.TextGold);
+        ResetContent(new Vector2(502, 250), GothicUiTheme.PanelModalVeil(20, 16));
+        AddHeader($"{weaponName} · 质变分支", "重铸同时提升武器等级 +1，彻底改变战斗手感", new Color("#f6d294"));
 
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 14);
@@ -349,7 +353,7 @@ public partial class DungeonChoiceModal : CanvasLayer
         Func<int, (string ResultText, bool KeepModalClosed)> resolveOption,
         Action onFinished)
     {
-        ResetContent(new Vector2(476, 268), GothicUiTheme.PanelGothic(16, 12));
+        ResetContent(new Vector2(486, 276), GothicUiTheme.PanelModalVeil(22, 16));
 
         // 顶部：左侧占位画框（后续可无缝替换为 flat-color-v3 事件插画）+ 右侧标题与叙述
         var topRow = new HBoxContainer();
@@ -363,12 +367,12 @@ public partial class DungeonChoiceModal : CanvasLayer
         storyCol.AddThemeConstantOverride("separation", 4);
         topRow.AddChild(storyCol);
 
-        var titleLbl = new Label { Text = $"◆ {ev.Title} ◆" };
-        GothicUiTheme.StyleLabel(titleLbl, 14, ev.BannerColor, 3);
+        var titleLbl = new Label { Text = ev.Title };
+        GothicUiTheme.StyleCinemaLabel(titleLbl, 14, ev.BannerColor, glyphSpacing: 3);
         storyCol.AddChild(titleLbl);
 
         var subLbl = new Label { Text = ev.Subtitle };
-        GothicUiTheme.StyleLabel(subLbl, 9, GothicUiTheme.TextMuted, 1);
+        GothicUiTheme.StyleCinemaLabel(subLbl, 9, new Color("#a8a2b4"), glyphSpacing: 1);
         storyCol.AddChild(subLbl);
 
         var bodyLbl = new Label
@@ -376,11 +380,10 @@ public partial class DungeonChoiceModal : CanvasLayer
             Text = ev.Narrative,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        GothicUiTheme.StyleLabel(bodyLbl, 10, GothicUiTheme.TextPrimary, 1);
+        GothicUiTheme.StyleCinemaLabel(bodyLbl, 10, new Color("#e6dfd6"), glyphSpacing: 0);
         storyCol.AddChild(bodyLbl);
 
-        var sep = new ColorRect { CustomMinimumSize = new Vector2(0, 1), Color = new Color("#4c3e66", 0.65f) };
-        _content.AddChild(sep);
+        _content.AddChild(GothicUiTheme.CreateCenterDivider(360f, 8f));
 
         var optCol = new VBoxContainer();
         optCol.AddThemeConstantOverride("separation", 6);
@@ -414,8 +417,8 @@ public partial class DungeonChoiceModal : CanvasLayer
 
     private void ShowEventOutcome(DungeonEventDef ev, string resultText, Action onFinished)
     {
-        ResetContent(new Vector2(416, 174), GothicUiTheme.PanelGothic(16, 14));
-        AddHeader($"◆ {ev.Title} ◆", "抉择已落定", ev.BannerColor);
+        ResetContent(new Vector2(424, 186), GothicUiTheme.PanelModalVeil(20, 16));
+        AddHeader(ev.Title, "抉择已落定", ev.BannerColor);
 
         var resLbl = new Label
         {
@@ -423,7 +426,7 @@ public partial class DungeonChoiceModal : CanvasLayer
             HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        GothicUiTheme.StyleLabel(resLbl, 11, Colors.White, 2);
+        GothicUiTheme.StyleCinemaLabel(resLbl, 11, new Color("#f2ece4"), glyphSpacing: 1);
         _content.AddChild(resLbl);
 
         Action done = () =>
@@ -436,8 +439,8 @@ public partial class DungeonChoiceModal : CanvasLayer
 
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         _content.AddChild(btnRow);
-        var okBtn = GothicUiTheme.CreateGothicButton("[Space] 继续前行", 10, accentEmber: true);
-        okBtn.CustomMinimumSize = new Vector2(128, 28);
+        var okBtn = GothicUiTheme.CreateGothicButton("[Space] 继续前行", 10, accentEmber: true, glyphSpacing: 2);
+        okBtn.CustomMinimumSize = new Vector2(132, 28);
         okBtn.Pressed += done;
         btnRow.AddChild(okBtn);
     }
@@ -445,16 +448,131 @@ public partial class DungeonChoiceModal : CanvasLayer
     // ==================== 内部 UI 构建小工具 ====================
     private void AddHeader(string title, string subtitle, Color titleColor)
     {
-        var titleLbl = new Label { Text = title, HorizontalAlignment = HorizontalAlignment.Center };
-        GothicUiTheme.StyleLabel(titleLbl, 14, titleColor, 3);
+        string cleanTitle = title.Replace("◆", "").Trim();
+        var titleLbl = new Label { Text = cleanTitle, HorizontalAlignment = HorizontalAlignment.Center };
+        GothicUiTheme.StyleCinemaLabel(titleLbl, 14, titleColor, glyphSpacing: 4);
         _content.AddChild(titleLbl);
+
+        _content.AddChild(GothicUiTheme.CreateCenterDivider(240f, 8f));
 
         if (!string.IsNullOrEmpty(subtitle))
         {
             var subLbl = new Label { Text = subtitle, HorizontalAlignment = HorizontalAlignment.Center };
-            GothicUiTheme.StyleLabel(subLbl, 9, GothicUiTheme.TextMuted, 1);
+            GothicUiTheme.StyleCinemaLabel(subLbl, 9, new Color("#aea7b8"), glyphSpacing: 1);
             _content.AddChild(subLbl);
         }
+    }
+
+    // ==================== 4. 稀世「神谕圣堂」巨额神谕恩赐（3 选 1 超级质变！） ====================
+    public void ShowOracleBlessing(
+        PlayerController player,
+        RelicRuntime relics,
+        Action<int> addCoins,
+        Action<string> onResolved)
+    {
+        ResetContent(new Vector2(582, 272), GothicUiTheme.PanelModalVeil(20, 16));
+        AddHeader("神谕圣堂", "「众生于深渊平视星辰；余烬者，自掌命运」", new Color("#ffe08a"));
+
+        var quote = new Label
+        {
+            Text = "Per me si va nella città dolente  ·  神谕三赐，择一铭刻",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        GothicUiTheme.StyleCinemaLabel(quote, 8, new Color("#cbb696", 0.72f), glyphSpacing: 1, useCinzel: true);
+        _content.AddChild(quote);
+
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        row.AddThemeConstantOverride("separation", 10);
+        _content.AddChild(row);
+
+        // 恩赐 1：双生星辰启示 —— 直接连得 2 件高共鸣质变遗物！
+        Action pickTwinRelics = () =>
+        {
+            var rolled = relics.RollRelicChoices(2, allowCurse: false);
+            var names = new List<string>();
+            foreach (var r in rolled)
+            {
+                relics.AddRelic(r.Id, player);
+                names.Add(r.DisplayName);
+            }
+            if (names.Count == 0)
+            {
+                addCoins?.Invoke(24);
+                AudioManager.Instance?.PlaySfx("starmap_select_hell", 0.03f, -5f);
+                Close();
+                onResolved?.Invoke("神谕赐金 +24 G");
+                return;
+            }
+            AudioManager.Instance?.PlaySfx("starmap_select_hell", 0.03f, -4.5f);
+            Close();
+            onResolved?.Invoke($"神谕双星降临：获得【{string.Join("】+【", names)}】！");
+        };
+        _hotkeyActions.Add(pickTwinRelics);
+        row.AddChild(MakeActionCard(
+            glyph: "星",
+            accent: new Color("#ffe08a"),
+            title: "双生星辰启示",
+            desc: "神谕直接赐予 2 件同流派高共鸣质变遗物，瞬间让当前构筑跨阶成型。",
+            buttonText: "[1] 承接双遗物",
+            onClick: pickTwinRelics,
+            cardWidth: 174f));
+
+        // 恩赐 2：熔炉圣火双阶 —— 主副双枪同时升级 + 全血全弹痊愈！
+        Action pickTwinForge = () =>
+        {
+            int lv1 = player.UpgradeGunInRun("m4a1", 1);
+            int lv2 = player.UpgradeGunInRun("pistol", 1);
+            player.Health.IncreaseMaxHp(1, healGained: true);
+            player.Health.Heal(player.Health.MaxHp);
+            player.RefillAmmo(999);
+            AudioManager.Instance?.PlaySfx("starmap_select_hell", 0.03f, -4.5f);
+            Close();
+            onResolved?.Invoke($"圣火重铸：M4A1 Lv.{lv1} & USP-S Lv.{lv2} · 全满痊愈！");
+        };
+        _hotkeyActions.Add(pickTwinForge);
+        row.AddChild(MakeActionCard(
+            glyph: "铸",
+            accent: new Color("#ff9848"),
+            title: "圣火双阶重铸",
+            desc: "主副双枪同时升阶 +1，最大生命 +1 且完全回复至满血、补满全部备弹。",
+            buttonText: "[2] 圣火重铸",
+            onClick: pickTwinForge,
+            cardWidth: 174f));
+
+        // 恩赐 3：舍望血契 —— 压血换取 强力遗物 + 匕首升阶 + 18G 巨额赏金！
+        Action pickBloodPact = () =>
+        {
+            int targetHp = Math.Min(player.Health.CurrentHp, 2);
+            int hpLoss = Math.Max(0, player.Health.CurrentHp - targetHp);
+            if (hpLoss > 0)
+                player.Health.LoseHpDirect(hpLoss, minRemain: 1);
+
+            int meleeLv = player.UpgradeMeleeInRun(1);
+            addCoins?.Invoke(18);
+            var cursed = relics.RollRelicChoices(1, allowCurse: true, onlyCurse: true);
+            if (cursed.Count == 0)
+                cursed = relics.RollRelicChoices(1, allowCurse: true);
+
+            string relicNote = "";
+            if (cursed.Count > 0)
+            {
+                relics.AddRelic(cursed[0].Id, player);
+                relicNote = $" + 【{cursed[0].DisplayName}】";
+            }
+
+            AudioManager.Instance?.PlaySfx("starmap_star_elite", 0.02f, -4f);
+            Close();
+            onResolved?.Invoke($"舍望血契达成！近战 Lv.{meleeLv}{relicNote} + 18 G");
+        };
+        _hotkeyActions.Add(pickBloodPact);
+        row.AddChild(MakeActionCard(
+            glyph: "契",
+            accent: new Color("#ff4d6d"),
+            title: "舍望血契",
+            desc: "将当前生命压至 2 HP，换取近战武器 +1 阶、1 件高阶/诅咒遗物与 +18 G 巨额赏金。",
+            buttonText: "[3] 缔结血契",
+            onClick: pickBloodPact,
+            cardWidth: 174f));
     }
 
     private PanelContainer MakeActionCard(
@@ -466,7 +584,7 @@ public partial class DungeonChoiceModal : CanvasLayer
         Action onClick,
         float cardWidth = 204f)
     {
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(cardWidth, 146) };
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(cardWidth, 148) };
         panel.AddThemeStyleboxOverride("panel", MakeAccentCardStyle(accent));
 
         var col = new VBoxContainer();
@@ -479,7 +597,7 @@ public partial class DungeonChoiceModal : CanvasLayer
 
         head.AddChild(MakeGlyphTile(glyph, accent, 28));
         var tLbl = new Label { Text = title, VerticalAlignment = VerticalAlignment.Center };
-        GothicUiTheme.StyleLabel(tLbl, 11, Colors.White, 2);
+        GothicUiTheme.StyleCinemaLabel(tLbl, 11, new Color("#f2ece4"), glyphSpacing: 1);
         head.AddChild(tLbl);
 
         var dLbl = new Label
@@ -488,11 +606,11 @@ public partial class DungeonChoiceModal : CanvasLayer
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
-        GothicUiTheme.StyleLabel(dLbl, 9, GothicUiTheme.TextPrimary, 1);
+        GothicUiTheme.StyleCinemaLabel(dLbl, 9, new Color("#dad2c8"), glyphSpacing: 0);
         col.AddChild(dLbl);
 
-        var btn = GothicUiTheme.CreateGothicButton(buttonText, 9, accentEmber: true);
-        btn.CustomMinimumSize = new Vector2(0, 24);
+        var btn = GothicUiTheme.CreateGothicButton(buttonText, 9, accentEmber: true, glyphSpacing: 1);
+        btn.CustomMinimumSize = new Vector2(0, 25);
         btn.Pressed += onClick;
         col.AddChild(btn);
 
@@ -501,21 +619,18 @@ public partial class DungeonChoiceModal : CanvasLayer
 
     private static PanelContainer MakeGlyphTile(string glyph, Color accent, int size, int fontSize = 15)
     {
-        var box = new PanelContainer { CustomMinimumSize = new Vector2(size, size) };
-        var style = new StyleBoxFlat
+        var box = new PanelContainer
         {
-            BgColor = new Color(accent.R * 0.24f, accent.G * 0.22f, accent.B * 0.28f, 0.94f),
-            BorderColor = accent,
-            BorderWidthLeft = 2,
-            BorderWidthRight = 2,
-            BorderWidthTop = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 3,
-            CornerRadiusTopRight = 3,
-            CornerRadiusBottomLeft = 3,
-            CornerRadiusBottomRight = 3
+            CustomMinimumSize = new Vector2(size, size),
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
         };
-        box.AddThemeStyleboxOverride("panel", style);
+        var frame = GothicUiTheme.PanelSlotFrame(selected: false, pad: 2);
+        frame.ModulateColor = new Color(
+            Mathf.Lerp(0.82f, accent.R, 0.55f),
+            Mathf.Lerp(0.80f, accent.G, 0.55f),
+            Mathf.Lerp(0.86f, accent.B, 0.55f),
+            1f);
+        box.AddThemeStyleboxOverride("panel", frame);
 
         var lbl = new Label
         {
@@ -523,26 +638,16 @@ public partial class DungeonChoiceModal : CanvasLayer
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(lbl, fontSize, Colors.White, 2);
+        GothicUiTheme.StyleCinemaLabel(lbl, fontSize, new Color("#f6efe4"), glyphSpacing: 0);
         box.AddChild(lbl);
         return box;
     }
 
-    private static StyleBoxFlat MakeAccentCardStyle(Color accent) => new()
-    {
-        BgColor = new Color(0.08f, 0.06f, 0.13f, 0.94f),
-        BorderColor = new Color(accent.R, accent.G, accent.B, 0.72f),
-        BorderWidthLeft = 1,
-        BorderWidthRight = 1,
-        BorderWidthTop = 2,
-        BorderWidthBottom = 1,
-        CornerRadiusTopLeft = 4,
-        CornerRadiusTopRight = 4,
-        CornerRadiusBottomLeft = 4,
-        CornerRadiusBottomRight = 4,
-        ContentMarginLeft = 9,
-        ContentMarginRight = 9,
-        ContentMarginTop = 8,
-        ContentMarginBottom = 8
-    };
+    private static StyleBoxFlat MakeAccentCardStyle(Color accent) =>
+        GothicUiTheme.PanelObsidianFrame(
+            new Color(accent.R, accent.G, accent.B, 0.58f),
+            padX: 10,
+            padY: 9,
+            bgAlpha: 0.90f,
+            topBorderWidth: 2);
 }

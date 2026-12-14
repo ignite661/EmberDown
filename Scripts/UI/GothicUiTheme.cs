@@ -18,6 +18,7 @@ public static class GothicUiTheme
     public static readonly Color OutlineDark = new("#0a0810");
 
     private static FontFile _wenKai;
+    private static FontFile _notoSerif;
     private static FontVariation _cinzelDisplay;
     private static FontFile _pixelFallback;
 
@@ -73,6 +74,15 @@ public static class GothicUiTheme
             _wenKai.Fallbacks = new Godot.Collections.Array<Font> { _pixelFallback };
         }
 
+        _notoSerif = LoadFontFile("res://Assets/Fonts/NotoSerifSC-UI.ttf", crispVector: true);
+        if (_notoSerif != null)
+        {
+            var serifFallbacks = new Godot.Collections.Array<Font>();
+            if (_wenKai != null) serifFallbacks.Add(_wenKai);
+            if (_pixelFallback != null) serifFallbacks.Add(_pixelFallback);
+            _notoSerif.Fallbacks = serifFallbacks;
+        }
+
         var cinzelRaw = LoadFontFile("res://Assets/Fonts/Cinzel-Bold.ttf", crispVector: true);
         if (cinzelRaw != null)
         {
@@ -99,6 +109,165 @@ public static class GothicUiTheme
         EnsureFontsLoaded();
         Font chosen = (Font)_wenKai ?? _pixelFallback;
         return (chosen, System.Math.Max(8, requestedSize));
+    }
+
+    /// <summary>
+    /// 古典雕版思源宋体（专供主菜单、开屏与高定界面排版，自带文楷 Fallback 永不缺字）。
+    /// </summary>
+    public static Font GetSerifMenuFont(int extraGlyphSpacing = 0)
+    {
+        EnsureFontsLoaded();
+        Font baseFont = (Font)_notoSerif ?? (Font)_wenKai ?? _pixelFallback;
+        if (baseFont == null || extraGlyphSpacing == 0)
+            return baseFont;
+
+        return new FontVariation
+        {
+            BaseFont = baseFont,
+            SpacingGlyph = extraGlyphSpacing
+        };
+    }
+
+    /// <summary>
+    /// 电影级去 AI 味排版文字：零粗硬黑描边，仅用干净柔和的下沉投影自然浮于画作或墨幕之上。
+    /// </summary>
+    public static void StyleCinemaLabel(Label label, int fontSize, Color color, int glyphSpacing = 2, bool useCinzel = false)
+    {
+        Font font = useCinzel ? GetDisplayTitleFont() : GetSerifMenuFont(glyphSpacing);
+        if (font != null)
+            label.AddThemeFontOverride("font", font);
+        label.AddThemeFontSizeOverride("font_size", System.Math.Max(8, fontSize));
+        label.AddThemeColorOverride("font_color", color);
+        label.AddThemeConstantOverride("outline_size", 0);
+        label.AddThemeColorOverride("font_shadow_color", new Color("#050710", 0.82f));
+        label.AddThemeConstantOverride("shadow_offset_x", 0);
+        label.AddThemeConstantOverride("shadow_offset_y", 1);
+        label.AddThemeConstantOverride("shadow_outline_size", 0);
+        label.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
+    }
+
+    /// <summary>
+    /// Godot 4 TextureRect 安全构造器（自由坐标定位用）：
+    /// 必须先设 ExpandMode=IgnoreSize 与 StretchMode，再赋 Texture 与 Size，
+    /// 彻底杜绝高分辨率贴图把控件撑回原始像素尺寸！
+    /// </summary>
+    public static TextureRect CreateSizedTextureRect(
+        Texture2D tex,
+        Vector2 pos,
+        Vector2 size,
+        TextureRect.StretchModeEnum stretch = TextureRect.StretchModeEnum.Scale,
+        CanvasItem.TextureFilterEnum filter = CanvasItem.TextureFilterEnum.Linear)
+    {
+        var rect = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = stretch,
+            TextureFilter = filter,
+            CustomMinimumSize = Vector2.Zero,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        rect.Texture = tex;
+        rect.Position = pos;
+        rect.Size = size;
+        return rect;
+    }
+
+    /// <summary>
+    /// 容器内使用的安全高分装饰/图标 TextureRect（支持 VBox/HBox 自动排版，零尺寸错乱）。
+    /// </summary>
+    public static TextureRect CreateOrnamentIcon(
+        string resPath,
+        Vector2 minSize,
+        TextureRect.StretchModeEnum stretch = TextureRect.StretchModeEnum.KeepAspectCentered,
+        CanvasItem.TextureFilterEnum filter = CanvasItem.TextureFilterEnum.Linear)
+    {
+        var rect = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = stretch,
+            TextureFilter = filter,
+            CustomMinimumSize = minSize,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        rect.Texture = PixelArtFactory.LoadExternalTexture(resPath);
+        return rect;
+    }
+
+    /// <summary>
+    /// 高清 2x~4x 精绘 UI 贴图的无九宫膨胀拉伸 StyleBoxTexture（零像素糊边、零圆角 SaaS 味）。
+    /// </summary>
+    public static StyleBoxTexture MakeStretchedTextureBox(string resPath, int padLeft, int padRight, int padTop, int padBottom)
+    {
+        var tex = PixelArtFactory.LoadExternalTexture(resPath);
+        return new StyleBoxTexture
+        {
+            Texture = tex,
+            TextureMarginLeft = 0,
+            TextureMarginRight = 0,
+            TextureMarginTop = 0,
+            TextureMarginBottom = 0,
+            ContentMarginLeft = padLeft,
+            ContentMarginRight = padRight,
+            ContentMarginTop = padTop,
+            ContentMarginBottom = padBottom,
+            AxisStretchHorizontal = StyleBoxTexture.AxisStretchMode.Stretch,
+            AxisStretchVertical = StyleBoxTexture.AxisStretchMode.Stretch
+        };
+    }
+
+    /// <summary>
+    /// 电影级宽幅古典墨染羽化弹窗底幕（上下消融古铜细线 + 顶部中央微菱饰）。
+    /// </summary>
+    public static StyleBoxTexture PanelModalVeil(int padX = 18, int padY = 14) =>
+        MakeStretchedTextureBox("res://Assets/Sprites/UI/Gothic/modal_veil_panel.png", padX, padX, padY, padY);
+
+    /// <summary>
+    /// 零圆角哑光曜石锻铁浮层框（用于紧凑 HUD、遗物卡片、小地图等，彻底告别圆角半透明方框）。
+    /// </summary>
+    public static StyleBoxFlat PanelObsidianFrame(Color? borderAccent = null, int padX = 8, int padY = 6, float bgAlpha = 0.84f, int topBorderWidth = 1)
+    {
+        Color border = borderAccent ?? new Color("#6e5f4b", 0.72f);
+        return new StyleBoxFlat
+        {
+            BgColor = new Color(0.035f, 0.042f, 0.075f, bgAlpha),
+            BorderColor = border,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            BorderWidthTop = topBorderWidth,
+            BorderWidthBottom = 1,
+            CornerRadiusTopLeft = 0,
+            CornerRadiusTopRight = 0,
+            CornerRadiusBottomLeft = 0,
+            CornerRadiusBottomRight = 0,
+            ContentMarginLeft = padX,
+            ContentMarginRight = padX,
+            ContentMarginTop = padY,
+            ContentMarginBottom = padY,
+            ShadowColor = new Color(0.01f, 0.015f, 0.03f, 0.48f),
+            ShadowSize = 3,
+            ShadowOffset = new Vector2(0f, 1f)
+        };
+    }
+
+    /// <summary>
+    /// 锻铁切角方形槽位框（角色槽位 / 遗物徽章 / 奇遇纹章通用）。
+    /// </summary>
+    public static StyleBoxTexture PanelSlotFrame(bool selected, int pad = 3) =>
+        MakeStretchedTextureBox(
+            selected
+                ? "res://Assets/Sprites/UI/Gothic/slot_frame_selected.png"
+                : "res://Assets/Sprites/UI/Gothic/slot_frame_idle.png",
+            pad, pad, pad, pad);
+
+    /// <summary>
+    /// 居中消融古铜雕花分割线（彻底取代 Unicode ◆ 与生硬 ColorRect 横线）。
+    /// </summary>
+    public static TextureRect CreateCenterDivider(float width = 220f, float height = 10f)
+    {
+        var div = CreateOrnamentIcon("res://Assets/Sprites/UI/Gothic/ornament_divider_center.png", new Vector2(width, height), TextureRect.StretchModeEnum.Scale);
+        div.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        return div;
     }
 
     /// <summary>
@@ -142,14 +311,14 @@ public static class GothicUiTheme
         return sb;
     }
 
-    public static StyleBoxTexture PanelGothic(int padX = 8, int padY = 6) =>
-        MakeNineSlice("panel_gothic_9slice.png", 10, padX, padY);
+    public static StyleBoxTexture PanelGothic(int padX = 14, int padY = 12) =>
+        PanelModalVeil(padX, padY);
 
-    public static StyleBoxTexture PanelCard(int padX = 7, int padY = 5) =>
-        MakeNineSlice("panel_card_9slice.png", 8, padX, padY);
+    public static StyleBoxFlat PanelCard(int padX = 7, int padY = 5) =>
+        PanelObsidianFrame(new Color("#70604c", 0.68f), padX, padY, 0.82f);
 
-    public static StyleBoxTexture PanelEmber(int padX = 8, int padY = 6) =>
-        MakeNineSlice("panel_ember_9slice.png", 10, padX, padY);
+    public static StyleBoxTexture PanelEmber(int padX = 14, int padY = 12) =>
+        PanelModalVeil(padX, padY);
 
     public static StyleBoxTexture HpFrame() =>
         MakeNineSlice("hp_frame_9slice.png", 4, 3, 3);
@@ -166,7 +335,7 @@ public static class GothicUiTheme
         label.TextureFilter = CanvasItem.TextureFilterEnum.Linear;
     }
 
-    public static Button CreateGothicButton(string text, int fontSize = 10, bool accentEmber = false)
+    public static Button CreateGothicButton(string text, int fontSize = 10, bool accentEmber = false, int glyphSpacing = 2)
     {
         var btn = new Button
         {
@@ -176,10 +345,14 @@ public static class GothicUiTheme
             TextureFilter = CanvasItem.TextureFilterEnum.Linear
         };
 
-        var normal = MakeNineSlice(accentEmber ? "panel_ember_9slice.png" : "btn_normal_9slice.png", accentEmber ? 10 : 7, 8, 4);
-        var hover = MakeNineSlice("btn_hover_9slice.png", 7, 8, 4);
-        var pressed = MakeNineSlice("btn_pressed_9slice.png", 7, 8, 5);
-        var disabled = MakeNineSlice("btn_disabled_9slice.png", 7, 8, 4);
+        var normal = MakeStretchedTextureBox(
+            accentEmber
+                ? "res://Assets/Sprites/UI/Gothic/btn_plaque_ember.png"
+                : "res://Assets/Sprites/UI/Gothic/btn_plaque_normal.png",
+            10, 10, 4, 4);
+        var hover = MakeStretchedTextureBox("res://Assets/Sprites/UI/Gothic/btn_plaque_hover.png", 10, 10, 4, 4);
+        var pressed = MakeStretchedTextureBox("res://Assets/Sprites/UI/Gothic/btn_plaque_pressed.png", 10, 10, 5, 3);
+        var disabled = MakeStretchedTextureBox("res://Assets/Sprites/UI/Gothic/btn_plaque_disabled.png", 10, 10, 4, 4);
 
         btn.AddThemeStyleboxOverride("normal", normal);
         btn.AddThemeStyleboxOverride("hover", hover);
@@ -187,16 +360,15 @@ public static class GothicUiTheme
         btn.AddThemeStyleboxOverride("disabled", disabled);
         btn.AddThemeStyleboxOverride("focus", hover);
 
-        var (font, snapped) = GetPixelFont(fontSize);
-        if (font != null)
-            btn.AddThemeFontOverride("font", font);
-        btn.AddThemeFontSizeOverride("font_size", snapped);
-        btn.AddThemeColorOverride("font_color", accentEmber ? TextGold : TextPrimary);
-        btn.AddThemeColorOverride("font_hover_color", TextGold);
-        btn.AddThemeColorOverride("font_pressed_color", TextEmber);
-        btn.AddThemeColorOverride("font_disabled_color", new Color("#5b546b"));
-        btn.AddThemeColorOverride("font_outline_color", OutlineDark);
-        btn.AddThemeConstantOverride("outline_size", 2);
+        var serif = GetSerifMenuFont(glyphSpacing);
+        if (serif != null)
+            btn.AddThemeFontOverride("font", serif);
+        btn.AddThemeFontSizeOverride("font_size", System.Math.Max(8, fontSize));
+        btn.AddThemeColorOverride("font_color", accentEmber ? new Color("#f6dca6") : new Color("#e6ded4"));
+        btn.AddThemeColorOverride("font_hover_color", new Color("#fff0cc"));
+        btn.AddThemeColorOverride("font_pressed_color", new Color("#ffae52"));
+        btn.AddThemeColorOverride("font_disabled_color", new Color("#6e697a"));
+        btn.AddThemeConstantOverride("outline_size", 0);
 
         btn.MouseEntered += () =>
         {
@@ -210,14 +382,16 @@ public static class GothicUiTheme
 
     public static TextureRect CreatePixelIcon(string uiFileName, Vector2 minSize)
     {
-        return new TextureRect
+        var rect = new TextureRect
         {
-            Texture = PixelArtFactory.LoadExternalTexture($"res://Assets/Sprites/UI/{uiFileName}"),
-            CustomMinimumSize = minSize,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+            CustomMinimumSize = minSize,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
+        rect.Texture = PixelArtFactory.LoadExternalTexture($"res://Assets/Sprites/UI/{uiFileName}");
+        return rect;
     }
 }

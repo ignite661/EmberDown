@@ -54,7 +54,8 @@ public partial class CemeteryEnvironment : Node2D
         AddChild(canvasMod);
 
         BuildParallaxSkyAndHills();
-        BuildWalkableCemeteryRoad();
+        BuildWalkableCemeteryRoad(seed);
+        BuildRoomFloorDecals(seed);
         BuildMidgroundPropsAndBraziers(seed);
         BuildForegroundTrim();
         BuildFloatingEmbers();
@@ -143,11 +144,12 @@ public partial class CemeteryEnvironment : Node2D
         }
     }
 
-    private void BuildWalkableCemeteryRoad()
+    private void BuildWalkableCemeteryRoad(int seed)
     {
-        float length = _corridorLength + 320f;
-        float fenceY = _courtyardMode ? 78f : 108f;
-        float fenceH = _courtyardMode ? 44f : 46f;
+        float phaseShift = _courtyardMode ? ((Math.Abs(seed) % 4) * 64f) : 0f;
+        float length = _corridorLength + 320f + phaseShift;
+        float fenceY = _courtyardMode ? 76f : 108f;
+        float fenceH = 46f;
         float roadY = _courtyardMode ? 120f : 152f;
         float roadH = _courtyardMode ? 228f : 188f;
 
@@ -160,22 +162,35 @@ public partial class CemeteryEnvironment : Node2D
                 Texture = fenceTex,
                 StretchMode = TextureRect.StretchModeEnum.Tile,
                 Position = new Vector2(-120, fenceY),
-                Size = new Vector2(length, fenceH),
+                Size = new Vector2(_corridorLength + 320f, fenceH),
                 TextureFilter = TextureFilterEnum.Nearest,
                 ZIndex = -18
             };
             AddChild(fenceRect);
         }
 
-        // 2.5D 透视风化墓道石板地面（庭院模式下拓宽至 Y ∈ [120..348]，纵深拉满！）
+        // 2.5D 透视精雕玄武大石板地面（512x232 零竖向穿帮 + CanvasTexture 实时像素法线光照！）
         var roadTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/road_25d_tile.png");
         if (roadTex != null)
         {
+            Texture2D finalRoadTex = roadTex;
+            var roadNormal = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/road_25d_normal.png");
+            if (roadNormal != null)
+            {
+                finalRoadTex = new CanvasTexture
+                {
+                    DiffuseTexture = roadTex,
+                    NormalTexture = roadNormal,
+                    TextureFilter = TextureFilterEnum.Nearest,
+                    TextureRepeat = TextureRepeatEnum.Enabled
+                };
+            }
+
             var roadRect = new TextureRect
             {
-                Texture = roadTex,
+                Texture = finalRoadTex,
                 StretchMode = TextureRect.StretchModeEnum.Tile,
-                Position = new Vector2(-120, roadY),
+                Position = new Vector2(-120f - phaseShift, roadY),
                 Size = new Vector2(length, roadH),
                 TextureFilter = TextureFilterEnum.Nearest,
                 ZIndex = -16
@@ -185,7 +200,7 @@ public partial class CemeteryEnvironment : Node2D
 
         if (_courtyardMode)
         {
-            // 自然古墓石墙左右边界（绝非生硬弹出的铁栏杆！）
+            // 32-bit 阶梯砌石自然侧壁（彻底告别纯色 ColorRect！）
             BuildNaturalSideWall(0f, true);
             BuildNaturalSideWall(_corridorLength, false);
         }
@@ -203,35 +218,102 @@ public partial class CemeteryEnvironment : Node2D
         }
     }
 
+    private void BuildRoomFloorDecals(int seed)
+    {
+        Texture2D[] decals =
+        {
+            PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/floor_decal_0.png"),
+            PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/floor_decal_1.png"),
+            PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/floor_decal_2.png"),
+            PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/floor_decal_3.png"),
+        };
+
+        var valid = new List<Texture2D>();
+        foreach (var d in decals)
+            if (d != null) valid.Add(d);
+        if (valid.Count == 0) return;
+
+        var rng = new Random(seed ^ 0x5A3C);
+        float minY = _courtyardMode ? 144f : 170f;
+        float maxY = _courtyardMode ? 330f : 322f;
+        float midX = _corridorLength * 0.5f;
+        int count = _courtyardMode ? rng.Next(4, 7) : Math.Max(4, (int)(_corridorLength / 180f));
+        var placed = new List<Vector2>();
+
+        for (int i = 0; i < count; i++)
+        {
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                float x = 58f + (float)rng.NextDouble() * MathF.Max(80f, _corridorLength - 116f);
+                float y = minY + (float)rng.NextDouble() * (maxY - minY);
+
+                // 庭院模式下避开正中功能设施区与南北门口，保证画面干净聚焦
+                if (_courtyardMode && MathF.Abs(x - midX) < 68f && (y < 164f || y > 304f || MathF.Abs(y - 230f) < 42f))
+                    continue;
+
+                bool tooClose = false;
+                foreach (var p in placed)
+                {
+                    if (p.DistanceSquaredTo(new Vector2(x, y)) < 68f * 68f)
+                    {
+                        tooClose = true;
+                        break;
+                    }
+                }
+                if (tooClose) continue;
+
+                placed.Add(new Vector2(x, y));
+                var tex = valid[rng.Next(valid.Count)];
+                var sp = new Sprite2D
+                {
+                    Texture = tex,
+                    Position = new Vector2(MathF.Round(x), MathF.Round(y)),
+                    FlipH = rng.Next(2) == 0,
+                    Modulate = new Color(0.92f, 0.94f, 1.0f, 0.88f),
+                    TextureFilter = TextureFilterEnum.Nearest,
+                    ZIndex = -15
+                };
+                AddChild(sp);
+                break;
+            }
+        }
+    }
+
     private void BuildNaturalSideWall(float edgeX, bool isLeft)
     {
-        // 用厚重古石壁 + 外侧暗影自然框出庭院左右边缘，给玩家“开阔院落”而非“铁牢笼”的空间感
-        float wallW = 20f;
-        float wallX = isLeft ? edgeX - 8f : edgeX - 12f;
-        var stoneBase = new ColorRect
+        var wallTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/side_wall_tile.png");
+        if (wallTex != null)
         {
-            Position = new Vector2(wallX, 110f),
-            Size = new Vector2(wallW, 240f),
-            Color = new Color("#191426", 0.94f),
-            ZIndex = -13
-        };
-        AddChild(stoneBase);
-
-        var stoneHighlight = new ColorRect
+            var wallSprite = new Sprite2D
+            {
+                Texture = wallTex,
+                Centered = false,
+                FlipH = !isLeft,
+                Position = new Vector2(isLeft ? edgeX - 6f : edgeX - wallTex.GetWidth() + 6f, 118f),
+                TextureFilter = TextureFilterEnum.Nearest,
+                ZIndex = -13
+            };
+            AddChild(wallSprite);
+        }
+        else
         {
-            Position = new Vector2(isLeft ? wallX + wallW - 3f : wallX, 112f),
-            Size = new Vector2(3f, 236f),
-            Color = new Color("#342b48", 0.85f),
-            ZIndex = -12
-        };
-        AddChild(stoneHighlight);
+            float wallW = 20f;
+            float wallX = isLeft ? edgeX - 8f : edgeX - 12f;
+            AddChild(new ColorRect
+            {
+                Position = new Vector2(wallX, 110f),
+                Size = new Vector2(wallW, 240f),
+                Color = new Color("#111528", 0.96f),
+                ZIndex = -13
+            });
+        }
 
         // 外延深暗雾墙，确保镜头贴边时绝不穿帮
         var outerShadow = new ColorRect
         {
-            Position = new Vector2(isLeft ? edgeX - 140f : edgeX + 8f, 0f),
+            Position = new Vector2(isLeft ? edgeX - 140f : edgeX + 6f, 0f),
             Size = new Vector2(134f, 360f),
-            Color = new Color("#090610", 0.92f),
+            Color = new Color("#050512", 0.95f),
             ZIndex = 38
         };
         AddChild(outerShadow);
@@ -351,8 +433,9 @@ public partial class CemeteryEnvironment : Node2D
         }
 
         int idx = 0;
-        float brazierStandY = _courtyardMode ? 110f : 140f;
-        float brazierFlameY = _courtyardMode ? 98f : 128f;
+        // brazier_flame.res 自带三脚铜铁火盆本体，brazier_stand.png 为其脚下的玄武石台基座
+        float brazierStandY = _courtyardMode ? 123f : 153f;
+        float brazierFlameY = _courtyardMode ? 119f : 149f;
         foreach (float x in brazierXs)
         {
             idx++;
@@ -388,18 +471,19 @@ public partial class CemeteryEnvironment : Node2D
                     flame.Frame = (idx * 17) % frameCount;
             }
 
-            // Godot 4 实时 2D 暖橙火光（照亮石板、石像与跑过的猎人！）
+            // Godot 4 实时 2D 暖橙火光（锚定火盆焰心，Height=34 配合地板 NormalMap 立体照亮石砖棱角与裂纹！）
             var light = new PointLight2D
             {
                 Texture = _lightGlowTex,
-                Position = new Vector2(x, brazierFlameY + 4f),
+                Position = new Vector2(x, brazierFlameY - 22f),
                 Color = new Color("#ff8a36"),
-                Energy = 1.15f,
-                TextureScale = 1.95f,
+                Energy = 1.18f,
+                Height = 34f,
+                TextureScale = 2.05f,
                 BlendMode = Light2D.BlendModeEnum.Add
             };
             AddChild(light);
-            _torchLights.Add((light, 1.15f, idx * 1.7f));
+            _torchLights.Add((light, 1.18f, idx * 1.7f));
         }
     }
 
@@ -411,7 +495,7 @@ public partial class CemeteryEnvironment : Node2D
         {
             Position = new Vector2(-120, edgeY),
             Size = new Vector2(_corridorLength + 320f, 360f - edgeY + 14f),
-            Color = new Color("#0c0918"),
+            Color = new Color("#060614"),
             ZIndex = 45
         };
         AddChild(bottomEdge);

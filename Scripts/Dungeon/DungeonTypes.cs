@@ -18,8 +18,9 @@ public enum RoomType
     Campfire,   // 余烬篝火锻造房（每幕必刷 1 间）
     Shop,       // 黑市商人房（每幕必刷）
     Event,      // 暗黑碎片化奇遇祭坛 (?)
-    Descent,    // 深渊守关与下潜传送门（1-1 ~ 1-4 末尾）
-    Boss        // 关底 Boss 房（1-5 熔炉屠夫）
+    Oracle,     // 《神曲》神谕圣堂（高回报标志奖励关！）
+    Descent,    // 深渊守关与下潜传送门（历史兼容）
+    Boss        // 关底 Boss 房（熔炉屠夫）
 }
 
 [Flags]
@@ -96,21 +97,38 @@ public sealed class RoomNodeData
         RoomType.Campfire  => "余烬篝火",
         RoomType.Shop      => "黑市地摊",
         RoomType.Event     => "暗黑祭坛",
+        RoomType.Oracle    => "神谕圣堂",
         RoomType.Descent   => "深渊守关",
         RoomType.Boss      => "熔炉屠宰场",
         _ => "未知墓室"
     };
 
+    public static string GetShortDescription(RoomType type) => type switch
+    {
+        RoomType.Start     => "踏入万魔殿的第一道试炼门槛",
+        RoomType.Combat    => "肃清冥墓魔物，收割金币稳步发育",
+        RoomType.BloodTide => "34 秒血月限时割草，高密掠金狂潮",
+        RoomType.Elite     => "高危猩红精英小队 · 胜利必掉 3 选 1 质变遗物与血心",
+        RoomType.Treasure  => "中期喘息圣棺 · 免费 3 选 1 核心质变遗物",
+        RoomType.Campfire  => "余烬围炉 · 回复 3 点生命或铸魂解锁武器质变",
+        RoomType.Shop      => "暗影黑市 · 消耗金币购入遗物、血瓶与弹药",
+        RoomType.Event     => "《神曲》碎片奇遇 · 未知的抉择与代价",
+        RoomType.Oracle    => "稀世神谕圣堂 · 巨额神谕恩赐（双遗物 / 双铸魂 / 终极血契）",
+        RoomType.Boss      => "Act I 关底首领 · 熔炉屠夫镇守于此",
+        _ => "前路未明之地"
+    };
+
     public static Color GetThemeColor(RoomType type) => type switch
     {
         RoomType.Treasure  => new Color("#ffd166"), // 鎏金宝箱
-        RoomType.Campfire  => new Color("#ff7e29"), // 暖橙篝火
+        RoomType.Campfire  => new Color("#ff8a36"), // 暖橙篝火
         RoomType.Shop      => new Color("#68c2ff"), // 幽蓝提灯黑市
         RoomType.Event     => new Color("#c084fc"), // 诡异紫雾奇遇
+        RoomType.Oracle    => new Color("#ffe08a"), // 圣金神谕恩赐
         RoomType.BloodTide => new Color("#ff5c8a"), // 血月潮汐
         RoomType.Elite     => new Color("#ff3b5c"), // 精英猩红
         RoomType.Descent   => new Color("#ff922b"), // 深渊下潜守关
-        RoomType.Boss      => new Color("#ff2244"), // 关底 Boss 炽红
+        RoomType.Boss      => new Color("#ff2a44"), // 关底 Boss 炽红
         RoomType.Start     => new Color("#d8cce8"),
         _ => new Color("#b8a8cf")
     };
@@ -118,6 +136,7 @@ public sealed class RoomNodeData
     public static string GetMapGlyph(RoomType type) => type switch
     {
         RoomType.Treasure  => "★",
+        RoomType.Oracle    => "✦",
         RoomType.Campfire  => "炎",
         RoomType.Shop      => "商",
         RoomType.Event     => "?",
@@ -205,7 +224,7 @@ public sealed class DungeonFloorData
     public int ActNumber { get; init; } = 1;
     public int SubFloor { get; init; } = 1;
     public string ActTitle { get; init; } = "Act I · 血月地狱";
-    public float FloorEnemyHpScale { get; init; } = 1.0f;
+    public float FloorEnemyHpScale { get; set; } = 1.0f;
     public int Seed { get; init; }
     public Vector2I StartPos { get; init; } = new(2, 2);
     public Vector2I BossPos { get; set; }

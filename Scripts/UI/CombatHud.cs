@@ -5,6 +5,7 @@ using EmberDown.Combat;
 using EmberDown.Data;
 using EmberDown.Dungeon;
 using EmberDown.Enemy;
+using EmberDown.Utils;
 using Godot;
 
 namespace EmberDown.UI;
@@ -38,9 +39,9 @@ public partial class CombatHud : CanvasLayer
     private int _lastMaxHp = 6;
 
     // 受伤屏幕边缘血红瞬闪 + 关底 Boss 底部专属血条
-    private Panel _hurtVignette;
+    private TextureRect _hurtVignette;
     private float _hurtVignetteTimer;
-    private PanelContainer _bossBarPanel;
+    private Control _bossBarPanel;
     private Label _bossNameLabel;
     private ColorRect _bossHpTrail;
     private ColorRect _bossHpFill;
@@ -51,8 +52,11 @@ public partial class CombatHud : CanvasLayer
     private const float BossBarWidth = 256f;
 
     private Label _coinLabel;
+    private Button _starMapBtn;
+    private bool _starMapReadyGlow;
+    private float _starMapBtnPulse;
 
-    private PanelContainer _bannerBox;
+    private Control _bannerBox;
     private Label _bannerLabel;
     private Label _hintLabel;
     private PanelContainer _goBox;
@@ -114,9 +118,14 @@ public partial class CombatHud : CanvasLayer
         _isDungeonMode = true;
         _boundDungeon = dungeon;
         _stageNumber = 1;
-        _stageLabel.Text = $"{dungeon.Floor.ActNumber}-{dungeon.Floor.SubFloor} · {dungeon.CurrentRoom?.DisplayName ?? "余烬入口"}";
+        int totalCols = dungeon.ActMap != null ? ActMapGraph.TotalColumns : 11;
+        int stepNum = (dungeon.ActMap?.CurrentNode?.Column ?? 0) + 1;
+        _stageLabel.Text = $"ACT I · {stepNum}/{totalCols} · {dungeon.CurrentRoom?.DisplayName ?? "余烬入口"}";
         _coinLabel.Text = $"{dungeon.RunCoins} G";
-        BuildZoneDots(Math.Min(10, dungeon.Floor.Rooms.Count));
+        BuildZoneDots(totalCols);
+
+        if (_starMapBtn != null)
+            _starMapBtn.Visible = true;
 
         dungeon.Player.Health.HealthChanged += OnHealthChanged;
         dungeon.Player.Health.Damaged += (_, _) =>
@@ -133,9 +142,11 @@ public partial class CombatHud : CanvasLayer
             _stageLabel.Text = roomLabel;
             OnProgressChanged(cleared, total);
         };
-        dungeon.FloorChanged += (_, _, totalRooms) =>
+        dungeon.StarMapReadyChanged += ready =>
         {
-            BuildZoneDots(Math.Min(10, totalRooms));
+            _starMapReadyGlow = ready;
+            if (_starMapBtn != null)
+                _starMapBtn.Text = ready ? "择路星图 [Tab]" : "命运星图 [Tab]";
         };
         dungeon.BossEncounterChanged += OnBossEncounterChanged;
         dungeon.RunEnded += OnStageEnded;
@@ -149,7 +160,7 @@ public partial class CombatHud : CanvasLayer
         }
 
         OnHealthChanged(dungeon.Player.Health.CurrentHp, dungeon.Player.Health.MaxHp);
-        OnProgressChanged(dungeon.Floor.CountClearedRooms(), dungeon.Floor.Rooms.Count);
+        OnProgressChanged(stepNum, totalCols);
         RefreshRelicStrip();
         _trailRatio = _hpRatio;
     }
@@ -160,39 +171,33 @@ public partial class CombatHud : CanvasLayer
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
 
-        // ==================== 左上角：大幅瘦身的极简血条铭牌 ====================
+        // ==================== 左上角：零圆角锻铁曜石极简血条铭牌 ====================
         var topLeft = new PanelContainer
         {
             Position = new Vector2(8, 8),
-            Size = new Vector2(150, 34)
+            Size = new Vector2(154, 34)
         };
-        var compactBg = new StyleBoxFlat
-        {
-            BgColor = new Color(0.06f, 0.05f, 0.10f, 0.72f),
-            BorderColor = new Color("#3f3552", 0.85f),
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 3,
-            CornerRadiusTopRight = 3,
-            CornerRadiusBottomLeft = 3,
-            CornerRadiusBottomRight = 3,
-            ContentMarginLeft = 5,
-            ContentMarginRight = 6,
-            ContentMarginTop = 4,
-            ContentMarginBottom = 4
-        };
-        topLeft.AddThemeStyleboxOverride("panel", compactBg);
+        topLeft.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#70604c", 0.70f), padX: 5, padY: 4, bgAlpha: 0.78f));
         root.AddChild(topLeft);
 
         var tlRow = new HBoxContainer();
         tlRow.AddThemeConstantOverride("separation", 5);
         topLeft.AddChild(tlRow);
 
+        var avatarFrame = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(26, 26),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
+        };
+        avatarFrame.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelSlotFrame(selected: false, pad: 2));
+        tlRow.AddChild(avatarFrame);
+
         string avatarFile = GameManager.Instance?.SelectedCharacter?.AvatarIcon ?? "icon_hero_avatar.png";
-        _avatarIcon = GothicUiTheme.CreatePixelIcon(avatarFile, new Vector2(24, 24));
-        tlRow.AddChild(_avatarIcon);
+        _avatarIcon = GothicUiTheme.CreatePixelIcon(avatarFile, new Vector2(22, 22));
+        avatarFrame.AddChild(_avatarIcon);
 
         var tlRight = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         tlRight.AddThemeConstantOverride("separation", 2);
@@ -251,11 +256,11 @@ public partial class CombatHud : CanvasLayer
         _hpLabel = new Label
         {
             Text = "6/6",
-            Position = new Vector2(2, -2),
+            Position = new Vector2(2, -1),
             Size = new Vector2(HpBarInnerWidth - 4, 12),
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(_hpLabel, 9, Colors.White, 2);
+        GothicUiTheme.StyleCinemaLabel(_hpLabel, 8, new Color("#f6efe4"), glyphSpacing: 1, useCinzel: true);
         hpInner.AddChild(_hpLabel);
 
         // 关卡名 + 进度微点
@@ -264,7 +269,7 @@ public partial class CombatHud : CanvasLayer
         tlRight.AddChild(stageRow);
 
         _stageLabel = new Label { Text = "1-1", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true };
-        GothicUiTheme.StyleLabel(_stageLabel, 9, GothicUiTheme.TextMuted, 2);
+        GothicUiTheme.StyleCinemaLabel(_stageLabel, 9, new Color("#c8c0d0"), glyphSpacing: 0);
         stageRow.AddChild(_stageLabel);
 
         _zoneDotsRow = new HBoxContainer();
@@ -285,11 +290,13 @@ public partial class CombatHud : CanvasLayer
         _relicTooltip = new PanelContainer
         {
             Position = new Vector2(8, 67),
-            CustomMinimumSize = new Vector2(214, 42),
+            CustomMinimumSize = new Vector2(218, 42),
             Visible = false,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _relicTooltip.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelGothic(8, 6));
+        _relicTooltip.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#9e845c", 0.72f), padX: 9, padY: 7, bgAlpha: 0.92f, topBorderWidth: 2));
         root.AddChild(_relicTooltip);
 
         var tipCol = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -297,16 +304,16 @@ public partial class CombatHud : CanvasLayer
         _relicTooltip.AddChild(tipCol);
 
         _relicTooltipTitle = new Label { MouseFilter = Control.MouseFilterEnum.Ignore };
-        GothicUiTheme.StyleLabel(_relicTooltipTitle, 10, GothicUiTheme.TextGold, 2);
+        GothicUiTheme.StyleCinemaLabel(_relicTooltipTitle, 10, new Color("#f6d294"), glyphSpacing: 1);
         tipCol.AddChild(_relicTooltipTitle);
 
         _relicTooltipDesc = new Label
         {
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            CustomMinimumSize = new Vector2(198, 0),
+            CustomMinimumSize = new Vector2(200, 0),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_relicTooltipDesc, 9, GothicUiTheme.TextPrimary, 1);
+        GothicUiTheme.StyleCinemaLabel(_relicTooltipDesc, 9, new Color("#e2dad0"), glyphSpacing: 0);
         tipCol.AddChild(_relicTooltipDesc);
 
         // ==================== 右上角：紧凑金币与返回 ====================
@@ -320,7 +327,9 @@ public partial class CombatHud : CanvasLayer
         root.AddChild(topRight);
 
         var coinBox = new PanelContainer();
-        coinBox.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelCard(6, 2));
+        coinBox.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#70604c", 0.68f), padX: 6, padY: 2, bgAlpha: 0.78f));
         topRight.AddChild(coinBox);
 
         var coinInner = new HBoxContainer();
@@ -328,30 +337,53 @@ public partial class CombatHud : CanvasLayer
         coinBox.AddChild(coinInner);
         coinInner.AddChild(GothicUiTheme.CreatePixelIcon("icon_coin.png", new Vector2(11, 11)));
         _coinLabel = new Label { Text = "0 G" };
-        GothicUiTheme.StyleLabel(_coinLabel, 10, GothicUiTheme.TextGold, 2);
+        GothicUiTheme.StyleCinemaLabel(_coinLabel, 9, new Color("#f6d294"), glyphSpacing: 1, useCinzel: true);
         coinInner.AddChild(_coinLabel);
 
-        var retreatBtn = GothicUiTheme.CreateGothicButton("返回", 9);
-        retreatBtn.CustomMinimumSize = new Vector2(42, 22);
+        var retreatBtn = GothicUiTheme.CreateGothicButton("返回", 9, accentEmber: false, glyphSpacing: 1);
+        retreatBtn.CustomMinimumSize = new Vector2(44, 22);
         retreatBtn.Pressed += () => GameManager.Instance.ReturnToHub();
         topRight.AddChild(retreatBtn);
 
-        // ==================== 中上方：哥特战区警报横幅 ====================
-        _bannerBox = new PanelContainer
+        // 右上角次排：极简「命运星图 [Tab]」唤起铭牌（仅地牢模式显示，清房待择路时暖金微呼吸！）
+        _starMapBtn = GothicUiTheme.CreateGothicButton("命运星图 [Tab]", 8, accentEmber: false, glyphSpacing: 1);
+        _starMapBtn.CustomMinimumSize = new Vector2(96, 20);
+        _starMapBtn.Size = new Vector2(96, 20);
+        _starMapBtn.Position = new Vector2(536, 34);
+        _starMapBtn.Visible = false;
+        _starMapBtn.Pressed += () => _boundDungeon?.ToggleStarMapFromUi();
+        root.AddChild(_starMapBtn);
+
+        // ==================== 中上方：电影级羽化柔雾战区横幅（零粗框、零 ◆！） ====================
+        _bannerBox = new Control
         {
-            Position = new Vector2(160, 44),
-            Size = new Vector2(320, 26),
-            Visible = false
+            Position = new Vector2(170, 40),
+            Size = new Vector2(300, 32),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _bannerBox.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelEmber(10, 4));
         root.AddChild(_bannerBox);
+
+        var mistTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Title/hint_mist_backdrop.png");
+        if (mistTex != null)
+            _bannerBox.AddChild(GothicUiTheme.CreateSizedTextureRect(mistTex, Vector2.Zero, new Vector2(300, 32)));
+
+        var needleL = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Title/hint_needle_left.png");
+        var needleR = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Title/hint_needle_right.png");
+        if (needleL != null)
+            _bannerBox.AddChild(GothicUiTheme.CreateSizedTextureRect(needleL, new Vector2(16, 13), new Vector2(44, 6)));
+        if (needleR != null)
+            _bannerBox.AddChild(GothicUiTheme.CreateSizedTextureRect(needleR, new Vector2(240, 13), new Vector2(44, 6)));
 
         _bannerLabel = new Label
         {
+            Position = new Vector2(56, 7),
+            Size = new Vector2(188, 18),
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_bannerLabel, 10, GothicUiTheme.TextGold, 3);
+        GothicUiTheme.StyleCinemaLabel(_bannerLabel, 10, new Color("#f6dca6"), glyphSpacing: 3);
         _bannerBox.AddChild(_bannerLabel);
 
         // 轻量状态提示（仅弹药耗尽等必要提醒）
@@ -360,106 +392,124 @@ public partial class CombatHud : CanvasLayer
             Position = new Vector2(160, 330),
             Size = new Vector2(320, 16),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Visible = false
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_hintLabel, 9, new Color("#ffd447"), 2);
+        GothicUiTheme.StyleCinemaLabel(_hintLabel, 9, new Color("#f6d294"), glyphSpacing: 1);
         root.AddChild(_hintLabel);
 
         // ==================== 右侧：推进指示 ====================
         _goBox = new PanelContainer
         {
-            Position = new Vector2(552, 148),
-            Size = new Vector2(78, 28),
-            Visible = false
+            Position = new Vector2(558, 148),
+            Size = new Vector2(68, 26),
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _goBox.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelEmber(6, 3));
+        _goBox.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#e09f4c", 0.80f), padX: 8, padY: 3, bgAlpha: 0.84f));
         root.AddChild(_goBox);
+
+        var goRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        goRow.AddThemeConstantOverride("separation", 4);
+        _goBox.AddChild(goRow);
 
         _goLabel = new Label
         {
-            Text = "GO ▸▸",
+            Text = "GO",
             HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_goLabel, 12, GothicUiTheme.TextGold, 3);
-        _goBox.AddChild(_goLabel);
+        GothicUiTheme.StyleCinemaLabel(_goLabel, 11, new Color("#f8d794"), glyphSpacing: 2, useCinzel: true);
+        goRow.AddChild(_goLabel);
+        goRow.AddChild(GothicUiTheme.CreateOrnamentIcon("res://Assets/Sprites/UI/Title/menu_cursor_sigil.png", new Vector2(10, 10)));
 
-        // ==================== 受伤红边瞬闪（6 滴血小数值下受击反馈一眼入魂！） ====================
-        _hurtVignette = new Panel
+        // ==================== 受伤柔化血晕（电影级边缘暗赤径向晕，告别生硬红方框！） ====================
+        _hurtVignette = new TextureRect
         {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear,
             Visible = false,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _hurtVignette.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        var hurtStyle = new StyleBoxFlat
-        {
-            BgColor = new Color(0.85f, 0.08f, 0.14f, 0.14f),
-            BorderColor = new Color("#ff2244", 0.85f),
-            BorderWidthLeft = 5,
-            BorderWidthRight = 5,
-            BorderWidthTop = 5,
-            BorderWidthBottom = 5
-        };
-        _hurtVignette.AddThemeStyleboxOverride("panel", hurtStyle);
+        _hurtVignette.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _hurtVignette.Texture = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Gothic/hud_vignette_hurt.png");
         root.AddChild(_hurtVignette);
 
-        // ==================== 关底 Boss 专属血条 ====================
-        _bossBarPanel = new PanelContainer
+        // ==================== 关底 Boss 专属魂系浮空血条 ====================
+        _bossBarPanel = new Control
         {
-            Position = new Vector2(184, 316),
-            Size = new Vector2(BossBarWidth + 16f, 34f),
+            Position = new Vector2(160, 306),
+            Size = new Vector2(320, 48),
             Visible = false,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _bossBarPanel.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelGothic(8, 5));
         root.AddChild(_bossBarPanel);
 
-        var bossCol = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        bossCol.AddThemeConstantOverride("separation", 3);
-        _bossBarPanel.AddChild(bossCol);
-
-        var bossHead = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        bossCol.AddChild(bossHead);
+        var bossMistTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Gothic/boss_bar_backdrop.png");
+        if (bossMistTex != null)
+            _bossBarPanel.AddChild(GothicUiTheme.CreateSizedTextureRect(bossMistTex, Vector2.Zero, new Vector2(320, 48)));
 
         _bossNameLabel = new Label
         {
             Text = "熔炉屠夫",
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Position = new Vector2(32, 6),
+            Size = new Vector2(196, 16),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_bossNameLabel, 10, new Color("#ff922b"), 2);
-        bossHead.AddChild(_bossNameLabel);
+        GothicUiTheme.StyleCinemaLabel(_bossNameLabel, 10, new Color("#f2a65a"), glyphSpacing: 3);
+        _bossBarPanel.AddChild(_bossNameLabel);
 
         _bossHpText = new Label
         {
             Text = "150/150",
+            Position = new Vector2(228, 7),
+            Size = new Vector2(60, 14),
+            HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_bossHpText, 9, Colors.White, 2);
-        bossHead.AddChild(_bossHpText);
+        GothicUiTheme.StyleCinemaLabel(_bossHpText, 8, new Color("#ebe4dc"), glyphSpacing: 1, useCinzel: true);
+        _bossBarPanel.AddChild(_bossHpText);
 
-        var bossTrack = new ColorRect
+        var bossFrame = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(BossBarWidth, 8f),
-            Color = new Color("#120c1a"),
+            Position = new Vector2(32, 25),
+            Size = new Vector2(BossBarWidth + 2f, 9f),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        bossCol.AddChild(bossTrack);
+        bossFrame.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(new Color("#9e8258", 0.78f), padX: 1, padY: 1, bgAlpha: 0.96f));
+        _bossBarPanel.AddChild(bossFrame);
+
+        var bossTrack = new Control
+        {
+            CustomMinimumSize = new Vector2(BossBarWidth, 7f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        bossFrame.AddChild(bossTrack);
 
         _bossHpTrail = new ColorRect
         {
-            Position = new Vector2(1f, 1f),
-            Size = new Vector2(BossBarWidth - 2f, 6f),
-            Color = new Color("#ffd447"),
+            Position = Vector2.Zero,
+            Size = new Vector2(BossBarWidth, 7f),
+            Color = new Color("#f2c872"),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
         bossTrack.AddChild(_bossHpTrail);
 
         _bossHpFill = new ColorRect
         {
-            Position = new Vector2(1f, 1f),
-            Size = new Vector2(BossBarWidth - 2f, 6f),
-            Color = new Color("#e63946"),
+            Position = Vector2.Zero,
+            Size = new Vector2(BossBarWidth, 7f),
+            Color = new Color("#cf3240"),
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
         bossTrack.AddChild(_bossHpFill);
@@ -492,13 +542,13 @@ public partial class CombatHud : CanvasLayer
         int cur = _trackedBoss.Health.CurrentHp;
         int max = _trackedBoss.Health.MaxHp;
         _bossHpRatio = max > 0 ? Mathf.Clamp((float)cur / max, 0f, 1f) : 0f;
-        _bossHpFill.Size = new Vector2((BossBarWidth - 2f) * _bossHpRatio, 6f);
+        _bossHpFill.Size = new Vector2(BossBarWidth * _bossHpRatio, 7f);
         _bossHpText.Text = $"{cur}/{max}";
 
         bool p2 = _trackedBoss.IsBossPhaseTwo;
-        _bossNameLabel.Text = p2 ? "◆ 熔炉屠夫 · 熔炉过载 ◆" : "◆ 熔炉屠夫 ◆";
-        _bossNameLabel.AddThemeColorOverride("font_color", p2 ? new Color("#ff2244") : new Color("#ff922b"));
-        _bossHpFill.Color = p2 ? new Color("#ff2244") : new Color("#e63946");
+        _bossNameLabel.Text = p2 ? "熔炉屠夫 · 熔炉过载" : "熔炉屠夫";
+        _bossNameLabel.AddThemeColorOverride("font_color", p2 ? new Color("#ff4757") : new Color("#f2a65a"));
+        _bossHpFill.Color = p2 ? new Color("#ff2e4c") : new Color("#cf3240");
     }
 
     private void BuildZoneDots(int count)
@@ -523,51 +573,57 @@ public partial class CombatHud : CanvasLayer
     {
         _resultOverlay = new ColorRect
         {
-            Color = new Color(0.04f, 0.03f, 0.08f, 0.80f),
+            Color = new Color(0.02f, 0.024f, 0.052f, 0.82f),
             Visible = false
         };
-        _resultOverlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _resultOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_resultOverlay);
 
         var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _resultOverlay.AddChild(center);
 
-        _resultCard = new PanelContainer { CustomMinimumSize = new Vector2(320, 176) };
-        _resultCard.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelEmber(16, 14));
+        _resultCard = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(336, 190),
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
+        };
+        _resultCard.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelModalVeil(20, 16));
         center.AddChild(_resultCard);
 
         var vbox = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        vbox.AddThemeConstantOverride("separation", 10);
+        vbox.AddThemeConstantOverride("separation", 8);
         _resultCard.AddChild(vbox);
 
         _resultTitle = new Label
         {
-            Text = "◆ 战区肃清 ◆",
+            Text = "区域肃清",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(_resultTitle, 17, GothicUiTheme.TextGold, 3);
+        GothicUiTheme.StyleCinemaLabel(_resultTitle, 17, new Color("#f6d294"), glyphSpacing: 6);
         vbox.AddChild(_resultTitle);
+
+        vbox.AddChild(GothicUiTheme.CreateCenterDivider(220f, 8f));
 
         _resultDetail = new Label
         {
             Text = "",
             HorizontalAlignment = HorizontalAlignment.Center
         };
-        GothicUiTheme.StyleLabel(_resultDetail, 10, GothicUiTheme.TextPrimary, 2);
+        GothicUiTheme.StyleCinemaLabel(_resultDetail, 10, new Color("#e2dad0"), glyphSpacing: 1);
         vbox.AddChild(_resultDetail);
 
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         btnRow.AddThemeConstantOverride("separation", 8);
         vbox.AddChild(btnRow);
 
-        _nextStageBtn = GothicUiTheme.CreateGothicButton("继续深入", 10, accentEmber: true);
-        _nextStageBtn.CustomMinimumSize = new Vector2(82, 28);
+        _nextStageBtn = GothicUiTheme.CreateGothicButton("继续深入", 10, accentEmber: true, glyphSpacing: 2);
+        _nextStageBtn.CustomMinimumSize = new Vector2(84, 28);
         _nextStageBtn.Pressed += () => GameManager.Instance.StartStage(_stageNumber + 1);
         btnRow.AddChild(_nextStageBtn);
 
-        var retryBtn = GothicUiTheme.CreateGothicButton("重新挑战", 10);
-        retryBtn.CustomMinimumSize = new Vector2(78, 28);
+        var retryBtn = GothicUiTheme.CreateGothicButton("重新挑战", 10, accentEmber: false, glyphSpacing: 2);
+        retryBtn.CustomMinimumSize = new Vector2(82, 28);
         retryBtn.Pressed += () =>
         {
             if (_isDungeonMode)
@@ -577,8 +633,8 @@ public partial class CombatHud : CanvasLayer
         };
         btnRow.AddChild(retryBtn);
 
-        var hubBtn = GothicUiTheme.CreateGothicButton("返回选人", 10);
-        hubBtn.CustomMinimumSize = new Vector2(78, 28);
+        var hubBtn = GothicUiTheme.CreateGothicButton("返回选人", 10, accentEmber: false, glyphSpacing: 2);
+        hubBtn.CustomMinimumSize = new Vector2(82, 28);
         hubBtn.Pressed += () => GameManager.Instance.ReturnToHub();
         btnRow.AddChild(hubBtn);
     }
@@ -611,6 +667,20 @@ public partial class CombatHud : CanvasLayer
             _hurtVignette.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_hurtVignetteTimer / 0.28f, 0f, 1f));
         }
 
+        if (_starMapBtn != null && _starMapBtn.Visible)
+        {
+            if (_starMapReadyGlow)
+            {
+                _starMapBtnPulse += dt * 3.4f;
+                float g = 0.86f + 0.14f * MathF.Sin(_starMapBtnPulse);
+                _starMapBtn.Modulate = new Color(1.06f * g, 0.96f * g, 0.78f * g, 1f);
+            }
+            else
+            {
+                _starMapBtn.Modulate = Colors.White;
+            }
+        }
+
         if (_trackedBoss != null && _bossBarPanel != null && _bossBarPanel.Visible)
         {
             RefreshBossBar();
@@ -618,7 +688,7 @@ public partial class CombatHud : CanvasLayer
                 _bossTrailRatio = MathF.Max(_bossHpRatio, _bossTrailRatio - dt * 0.45f);
             else
                 _bossTrailRatio = _bossHpRatio;
-            _bossHpTrail.Size = new Vector2((BossBarWidth - 2f) * _bossTrailRatio, 6f);
+            _bossHpTrail.Size = new Vector2(BossBarWidth * _bossTrailRatio, 7f);
         }
 
         if (_bannerTimer > 0f)
@@ -640,7 +710,7 @@ public partial class CombatHud : CanvasLayer
         {
             _goPulse += dt * 6.5f;
             _goBox.Modulate = new Color(1f, 1f, 1f, 0.62f + 0.38f * MathF.Sin(_goPulse));
-            _goBox.Position = new Vector2(552f + MathF.Sin(_goPulse) * 3.5f, 148f);
+            _goBox.Position = new Vector2(558f + MathF.Sin(_goPulse) * 3.5f, 148f);
         }
     }
 
@@ -732,22 +802,16 @@ public partial class CombatHud : CanvasLayer
         var box = new PanelContainer
         {
             CustomMinimumSize = new Vector2(18, 18),
-            MouseFilter = Control.MouseFilterEnum.Stop
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear
         };
-        var style = new StyleBoxFlat
-        {
-            BgColor = new Color(accent.R * 0.28f, accent.G * 0.25f, accent.B * 0.32f, 0.92f),
-            BorderColor = accent,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2
-        };
-        box.AddThemeStyleboxOverride("panel", style);
+        var frame = GothicUiTheme.PanelSlotFrame(selected: false, pad: 1);
+        frame.ModulateColor = new Color(
+            Mathf.Lerp(0.75f, accent.R, 0.62f),
+            Mathf.Lerp(0.72f, accent.G, 0.62f),
+            Mathf.Lerp(0.78f, accent.B, 0.62f),
+            1f);
+        box.AddThemeStyleboxOverride("panel", frame);
 
         var lbl = new Label
         {
@@ -756,7 +820,7 @@ public partial class CombatHud : CanvasLayer
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(lbl, 9, Colors.White, 1);
+        GothicUiTheme.StyleCinemaLabel(lbl, 9, new Color("#f6efe4"), glyphSpacing: 0);
         box.AddChild(lbl);
 
         box.MouseEntered += () =>
@@ -791,12 +855,12 @@ public partial class CombatHud : CanvasLayer
 
     private void ShowBanner(string message, float duration)
     {
-        _bannerLabel.Text = $"◆  {message}  ◆";
+        _bannerLabel.Text = message.Replace("◆", "").Trim();
         _bannerBox.Visible = true;
         _bannerBox.Modulate = Colors.White;
-        _bannerBox.Position = new Vector2(160, 34);
+        _bannerBox.Position = new Vector2(170, 32);
         var tw = _bannerBox.CreateTween();
-        tw.TweenProperty(_bannerBox, "position:y", 44f, 0.20f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(_bannerBox, "position:y", 40f, 0.22f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
         _bannerTimer = duration;
     }
 
@@ -818,10 +882,10 @@ public partial class CombatHud : CanvasLayer
         _goVisible = false;
         _goBox.Visible = false;
         _resultOverlay.Visible = true;
-        _resultCard.AddThemeStyleboxOverride("panel", victory ? GothicUiTheme.PanelEmber(16, 14) : GothicUiTheme.PanelGothic(16, 14));
+        _resultCard.AddThemeStyleboxOverride("panel", GothicUiTheme.PanelModalVeil(20, 16));
 
-        _resultTitle.Text = victory ? "◆ 区域肃清 ◆" : "◆ 征途终结 ◆";
-        _resultTitle.AddThemeColorOverride("font_color", victory ? GothicUiTheme.TextGold : GothicUiTheme.TextCrimson);
+        _resultTitle.Text = victory ? "区域肃清" : "征途终结";
+        _resultTitle.AddThemeColorOverride("font_color", victory ? new Color("#f6d294") : new Color("#ff5c77"));
 
         int totalGain = stageCoins + clearBonus;
         string progressLine = _boundDungeon != null

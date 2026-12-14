@@ -167,6 +167,9 @@ public partial class PlayerController : CharacterBody2D
     public StageCamera Camera { get; set; }
     public RelicRuntime Relics { get; set; }
 
+    private const float DecoupledRigScale = 0.62f;
+    private const float DecoupledRigOffsetY = -26f;
+
     private Sprite2D _shadowSprite;
     private Node2D _visualRig;
     private Sprite2D _bodySprite;
@@ -392,14 +395,14 @@ public partial class PlayerController : CharacterBody2D
         {
             Texture = PixelArtFactory.GetShadowTexture(22, 7),
             Position = new Vector2(0, 1),
-            Scale = _useDecoupledRig ? new Vector2(1.55f, 1.35f) : new Vector2(1.4f, 1.4f)
+            Scale = _useDecoupledRig ? new Vector2(1.28f, 1.12f) : new Vector2(1.4f, 1.4f)
         };
         AddChild(_shadowSprite);
 
         _visualRig = new Node2D
         {
-            Position = _useDecoupledRig ? new Vector2(0, -31) : new Vector2(0, -14),
-            Scale = _useDecoupledRig ? new Vector2(0.75f, 0.75f) : new Vector2(1.65f, 1.65f)
+            Position = _useDecoupledRig ? new Vector2(0, DecoupledRigOffsetY) : new Vector2(0, -14),
+            Scale = _useDecoupledRig ? new Vector2(DecoupledRigScale, DecoupledRigScale) : new Vector2(1.65f, 1.65f)
         };
         AddChild(_visualRig);
 
@@ -440,8 +443,8 @@ public partial class PlayerController : CharacterBody2D
                 _slashVfx = new AnimatedSprite2D
                 {
                     SpriteFrames = slashFrames,
-                    Offset = new Vector2(24f, -40f), // 对齐 origin=(44,92) 到脚底原点
-                    Scale = new Vector2(0.85f, 0.85f),
+                    Offset = new Vector2(20f, -33f), // 对齐 origin=(44,92) 到脚底原点（匹配 0.62 缩放）
+                    Scale = new Vector2(0.70f, 0.70f),
                     SpeedScale = 2.4f,
                     Visible = false,
                     TextureFilter = TextureFilterEnum.Nearest,
@@ -455,8 +458,8 @@ public partial class PlayerController : CharacterBody2D
         _fallbackSlashSprite = new Sprite2D
         {
             Texture = PixelArtFactory.GetKnifeSlashTexture(),
-            Position = new Vector2(30, -30),
-            Scale = new Vector2(2.8f, 2.8f),
+            Position = new Vector2(25, -25),
+            Scale = new Vector2(2.3f, 2.3f),
             Visible = false,
             ZIndex = 10
         };
@@ -526,7 +529,7 @@ public partial class PlayerController : CharacterBody2D
         _overheadWeaponLabel = new Label
         {
             Text = "",
-            Position = new Vector2(-56f, -66f),
+            Position = new Vector2(-56f, -54f),
             Size = new Vector2(112f, 14f),
             HorizontalAlignment = HorizontalAlignment.Center,
             Visible = false,
@@ -543,7 +546,7 @@ public partial class PlayerController : CharacterBody2D
         _overheadWeaponLabel.Text = gunName;
         _overheadWeaponLabel.Visible = true;
         _overheadWeaponLabel.Modulate = Colors.White;
-        _overheadWeaponLabel.Position = new Vector2(-56f, -60f);
+        _overheadWeaponLabel.Position = new Vector2(-56f, -50f);
         _overheadWeaponTimer = 1.05f;
     }
 
@@ -846,7 +849,7 @@ public partial class PlayerController : CharacterBody2D
             // 前 0.15s 轻微上浮弹出，末尾 0.30s 平滑淡出
             float elapsed = 1.05f - MathF.Max(0f, _overheadWeaponTimer);
             float lift = MathF.Min(1f, elapsed / 0.16f) * 6f;
-            _overheadWeaponLabel.Position = new Vector2(-56f, -60f - lift);
+            _overheadWeaponLabel.Position = new Vector2(-56f, -50f - lift);
             if (_overheadWeaponTimer < 0.30f)
                 _overheadWeaponLabel.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_overheadWeaponTimer / 0.30f, 0f, 1f));
             if (_overheadWeaponTimer <= 0f)
@@ -858,8 +861,8 @@ public partial class PlayerController : CharacterBody2D
     {
         if (_slashVfx != null)
         {
-            float scaleMult = _knifeHadCrit ? 1.15f : 0.85f;
-            _slashVfx.Position = new Vector2(_facing * (_knifeHadCrit ? 10f : 6f), 2f);
+            float scaleMult = _knifeHadCrit ? 0.95f : 0.70f;
+            _slashVfx.Position = new Vector2(_facing * (_knifeHadCrit ? 8f : 5f), 2f);
             _slashVfx.Scale = new Vector2(_facing * scaleMult, scaleMult);
             _slashVfx.Modulate = _knifeHadCrit ? new Color(1.65f, 1.48f, 1.30f, 1f) : Colors.White;
             _slashVfx.Visible = true;
@@ -871,7 +874,7 @@ public partial class PlayerController : CharacterBody2D
             _fallbackSlashTimer = 0.13f;
             _fallbackSlashSprite.Visible = true;
             _fallbackSlashSprite.FlipH = _facing < 0;
-            _fallbackSlashSprite.Position = new Vector2(_facing * 30f, -28f);
+            _fallbackSlashSprite.Position = new Vector2(_facing * 25f, -24f);
             _fallbackSlashSprite.Modulate = Colors.White;
         }
     }
@@ -1478,10 +1481,10 @@ public partial class PlayerController : CharacterBody2D
         Vector2 dir = new Vector2(_facing, 0f).Rotated(spreadRad);
 
         float muzzleOffsetX = _useDecoupledRig
-            ? (gun.Id == "m4a1" ? 31f : 27f)
+            ? (gun.Id == "m4a1" ? 25.5f : 22.5f)
             : (gun.Id == "m4a1" ? 21f : 15f);
         float muzzleHeight = _useDecoupledRig
-            ? (gun.Id == "m4a1" ? 40f : 43f)
+            ? (gun.Id == "m4a1" ? 33f : 35.5f)
             : 14f;
         Vector2 muzzleGroundPos = new(GlobalPosition.X + _facing * muzzleOffsetX, GlobalPosition.Y);
 
@@ -1548,7 +1551,7 @@ public partial class PlayerController : CharacterBody2D
 
         float backX = -_facing;
         Vector2 startPos = new(
-            GlobalPosition.X + _facing * (isRifle ? 12f : 10f),
+            GlobalPosition.X + _facing * (isRifle ? 10f : 8f),
             GlobalPosition.Y - muzzleHeight + 2f
         );
 
@@ -1837,14 +1840,14 @@ public partial class PlayerController : CharacterBody2D
 
         if (_useDecoupledRig)
         {
-            float sx = _facing * 0.75f * _kineticScale.X;
-            float sy = 0.75f * _kineticScale.Y;
-            float footCompY = 31f * (1f - _kineticScale.Y); // 锁死靴底贴地，挤压拉伸绝不浮空！
+            float sx = _facing * DecoupledRigScale * _kineticScale.X;
+            float sy = DecoupledRigScale * _kineticScale.Y;
+            float footCompY = MathF.Abs(DecoupledRigOffsetY) * (1f - _kineticScale.Y); // 锁死靴底贴地，挤压拉伸绝不浮空！
             _visualRig.Scale = new Vector2(sx, sy);
             _visualRig.RotationDegrees = IsDodging ? 0f : _kineticRotDeg;
             _visualRig.Position = IsDodging
-                ? new Vector2(0f, -31f + footCompY)
-                : new Vector2(-_facing * (_gunRecoilX * 0.35f), -31f + footCompY);
+                ? new Vector2(0f, DecoupledRigOffsetY + footCompY)
+                : new Vector2(-_facing * (_gunRecoilX * 0.35f), DecoupledRigOffsetY + footCompY);
 
             if (IsDodging || IsFullBodySlashing)
                 return;

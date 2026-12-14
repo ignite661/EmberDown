@@ -235,7 +235,7 @@ public partial class Projectile : Node2D
 
             float dx = MathF.Abs(GlobalPosition.X - player.GlobalPosition.X);
             float dy = MathF.Abs(GroundY - player.GlobalPosition.Y);
-            if (dx <= 14f && dy <= 15f)
+            if (dx <= 12f && dy <= 13f)
             {
                 Vector2 kb = new Vector2(MathF.Sign(_velocity.X), 0f) * KnockbackForce;
                 player.ReceiveHit(Damage, kb);

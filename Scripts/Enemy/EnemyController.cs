@@ -16,7 +16,7 @@ public partial class EnemyController : CharacterBody2D
     public EnemyData Data { get; private set; }
     public HealthComponent Health { get; private set; }
     public bool IsDead => Health.IsDead;
-    public float HitRadiusX => Data != null && Data.IsBoss ? 28f : 16f;
+    public float HitRadiusX => Data != null && Data.IsBoss ? 24f : 14f;
 
     public Node2D CombatRoot { get; set; }
     public AttackTokenPool TokenPool { get; set; }
@@ -233,7 +233,7 @@ public partial class EnemyController : CharacterBody2D
 
         int shadowW = boss ? 46 : (_isFloating ? 20 : 22);
         int shadowH = boss ? 13 : 7;
-        float shadowScale = _use32BitSprites ? (boss ? 1.15f : 1.12f) : 1.35f;
+        float shadowScale = _use32BitSprites ? (boss ? 0.96f : 0.93f) : 1.35f;
 
         _shadowSprite = new Sprite2D
         {
@@ -253,10 +253,10 @@ public partial class EnemyController : CharacterBody2D
         };
         AddChild(_bodySprite);
 
-        float barW = _use32BitSprites ? (boss ? 54f : 26f) : (boss ? 38f : 22f);
+        float barW = _use32BitSprites ? (boss ? 46f : 22f) : (boss ? 38f : 22f);
         float barH = boss ? 5f : 4f;
         float barY = _use32BitSprites
-            ? (boss ? -88f : (_isFloating ? -66f : -56f))
+            ? (boss ? -74f : (_isFloating ? -56f : -47f))
             : (boss ? -46f : -30f);
 
         _hpBg = new ColorRect
@@ -311,11 +311,11 @@ public partial class EnemyController : CharacterBody2D
             if (_walkFrames != null && _walkFrames.Length > 0)
             {
                 _use32BitSprites = true;
-                _baseVisualScale = 1.0f;   // 112x96 原生 1:1 硬像素，身高 82px（主角 54px 的 ~1.52 倍）
-                _baseBodyOffsetY = -44f;   // 脚底在帧内 y=92（中心 y=48，偏移 -44 严格踩地 y=0）
+                _baseVisualScale = 0.83f;  // 112x96 方案一比例，身高 ~68px（45px 主角的 ~1.51 倍）
+                _baseBodyOffsetY = -36.5f; // 脚底在帧内 y=92 -> (92-48)*0.83 ≈ 36.5 严格踩地
                 _walkFrameInterval = 0.115f;
-                _hitCenterY = -42f;
-                _floatTextY = -84f;
+                _hitCenterY = -35f;
+                _floatTextY = -70f;
             }
         }
         else if (Data.Id == "skeleton_ranged")
@@ -325,11 +325,11 @@ public partial class EnemyController : CharacterBody2D
             {
                 _use32BitSprites = true;
                 _isFloating = true;
-                _baseVisualScale = 0.96f;  // 48x68 提灯幽灵，飘浮身高 ~53px
-                _baseBodyOffsetY = -33f;
+                _baseVisualScale = 0.80f;  // 48x68 提灯幽灵，飘浮身高 ~44px
+                _baseBodyOffsetY = -27.5f;
                 _walkFrameInterval = 0.13f;
-                _hitCenterY = -30f;
-                _floatTextY = -62f;
+                _hitCenterY = -25f;
+                _floatTextY = -52f;
             }
         }
         else if (Data.Id == "hell_hound")
@@ -338,11 +338,11 @@ public partial class EnemyController : CharacterBody2D
             if (_walkFrames != null && _walkFrames.Length > 0)
             {
                 _use32BitSprites = true;
-                _baseVisualScale = 0.92f;
-                _baseBodyOffsetY = -24f;
+                _baseVisualScale = 0.76f;
+                _baseBodyOffsetY = -20f;
                 _walkFrameInterval = 0.085f;
-                _hitCenterY = -18f;
-                _floatTextY = -40f;
+                _hitCenterY = -15f;
+                _floatTextY = -33f;
             }
         }
         else // zombie_melee 及默认近战骸骨
@@ -351,11 +351,11 @@ public partial class EnemyController : CharacterBody2D
             if (_walkFrames != null && _walkFrames.Length > 0)
             {
                 _use32BitSprites = true;
-                _baseVisualScale = 1.15f;  // 48x56 苍骨血披风骸骨，身高 ~50px
-                _baseBodyOffsetY = -30f;   // 脚底在帧内 y=54 -> (54-28)*1.15 ≈ 30
+                _baseVisualScale = 0.95f;  // 48x56 苍骨血披风骸骨，身高 ~41px
+                _baseBodyOffsetY = -25f;   // 脚底在帧内 y=54 -> (54-28)*0.95 ≈ 24.7
                 _walkFrameInterval = 0.105f;
-                _hitCenterY = -24f;
-                _floatTextY = -52f;
+                _hitCenterY = -20f;
+                _floatTextY = -44f;
             }
         }
     }
@@ -873,7 +873,7 @@ public partial class EnemyController : CharacterBody2D
             var proj = new Projectile();
             proj.Initialize(
                 new Vector2(GlobalPosition.X + baseDir.X * 18f, GlobalPosition.Y),
-                muzzleHeight: 28f,
+                muzzleHeight: 23f,
                 direction: baseDir.Rotated(Mathf.DegToRad(deg)),
                 speed: 215f,
                 damage: 1,
@@ -892,7 +892,7 @@ public partial class EnemyController : CharacterBody2D
     {
         if (CombatRoot == null) return;
         float facing = dirX == 0f ? -1f : dirX;
-        float fireHeight = _use32BitSprites ? 28f : 15f;
+        float fireHeight = _use32BitSprites ? 23f : 15f;
         var proj = new Projectile();
         proj.Initialize(
             new Vector2(GlobalPosition.X + facing * 16f, GlobalPosition.Y),
@@ -1067,7 +1067,7 @@ public partial class EnemyController : CharacterBody2D
             SpriteFrames = _meleeCritFrames,
             GlobalPosition = GlobalPosition + new Vector2(0f, 2f),
             Offset = new Vector2(24f, -38f), // 对齐 origin=(84,106) 至脚底参考点
-            Scale = new Vector2(dirX * 0.72f, 0.72f),
+            Scale = new Vector2(dirX * 0.62f, 0.62f),
             SpeedScale = 1.65f,
             TextureFilter = TextureFilterEnum.Nearest,
             ZIndex = 95
@@ -1181,7 +1181,7 @@ public partial class EnemyController : CharacterBody2D
             int burstCount = Data.IsBoss ? 3 : 1;
             for (int b = 0; b < burstCount; b++)
             {
-                float scale = Data.IsBoss ? (b == 0 ? 2.0f : 1.45f) : 1.25f;
+                float scale = Data.IsBoss ? (b == 0 ? 1.65f : 1.20f) : 1.05f;
                 Vector2 jitter = b == 0
                     ? Vector2.Zero
                     : new Vector2((b == 1 ? -18f : 18f), -12f - b * 8f);

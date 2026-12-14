@@ -8,18 +8,18 @@ using Godot;
 namespace EmberDown.UI;
 
 /// <summary>
-/// 杀戮尖塔 2 构图风格 · 极简克制选人界面：
-/// - 100% 全屏 16:9 伪动态海报画布（支持缓慢呼吸缩放 + 轻鼠标视差 + 余烬火星；放入 poster_<id>.png 自动无缝接管）
-/// - 左侧单张通透暗幕浮层卡（无厚重粗框，不抢海报风头：大名 / 生命与闪避 / 短句 / 三武装微缩行 / 特性）
-/// - 底部居中 4 个纯净无字角色方块槽位 + 右侧利落确认启程按钮
+/// EmberDown 零 AI 味 · 电影级全屏画卷选人界面（与主菜单同一套墨染古铜雕版美学）：
+/// - 100% 全屏 16:9 伪动态油画/海报舞台（原生 UV 呼吸 + 披风微风 + 余烬/星尘粒子）
+/// - 左翼无缝羽化墨纱底幕 + 无框雕版宋体角色档案（零圆角方框、零 Unicode 符号、零硬黑描边）
+/// - 底部居中 4 枚锻铁切角鎏金槽位 + 右下齐平精雕曜石「启程」铭牌
 /// </summary>
 public partial class CharacterSelectUi : Control
 {
     public event Action RequestReturnTitle;
 
     private readonly List<PanelContainer> _slotFrames = new();
-    private readonly List<StyleBoxFlat> _slotNormalStyles = new();
-    private readonly List<StyleBoxFlat> _slotSelectedStyles = new();
+    private readonly List<StyleBoxTexture> _slotNormalStyles = new();
+    private readonly List<StyleBoxTexture> _slotSelectedStyles = new();
 
     private Control _posterPivot;
     private TextureRect _posterRect;
@@ -32,14 +32,19 @@ public partial class CharacterSelectUi : Control
     private TextureRect _lockedStageBadge;
     private Label _stageStatusLabel;
 
-    private PanelContainer _infoCard;
+    private Control _infoDossier;
     private Label _nameLabel;
-    private Label _metaLabel;
+    private TextureRect _nameDivider;
+    private Label _hpValLabel;
+    private Label _dashValLabel;
+    private Label _roleValLabel;
     private Label _taglineLabel;
     private HBoxContainer _weaponsStrip;
-    private Label _passiveLabel;
+    private Label _passiveTitleLabel;
+    private Label _passiveDescLabel;
 
     private Button _startBtn;
+    private TextureRect _startSigil;
 
     private int _selectedIndex;
     private CharacterData _currentChar;
@@ -114,35 +119,31 @@ public partial class CharacterSelectUi : Control
         {
             var sky = new TextureRect
             {
-                Texture = skyTex,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale,
                 TextureFilter = TextureFilterEnum.Nearest,
-                Modulate = new Color(0.68f, 0.62f, 0.78f, 0.72f)
+                Modulate = new Color(0.68f, 0.62f, 0.78f, 0.72f),
+                MouseFilter = MouseFilterEnum.Ignore
             };
-            sky.SetAnchorsPreset(LayoutPreset.FullRect);
+            sky.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            sky.Texture = skyTex;
             AddChild(sky);
         }
 
         var graveTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/Environment/Cemetery/graveyard.png");
         if (graveTex != null)
         {
-            var grave = new TextureRect
-            {
-                Texture = graveTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-                TextureFilter = TextureFilterEnum.Nearest,
-                Position = new Vector2(0, 176),
-                Size = new Vector2(640, 184),
-                Modulate = new Color(0.48f, 0.44f, 0.62f, 0.78f)
-            };
+            var grave = GothicUiTheme.CreateSizedTextureRect(
+                graveTex,
+                new Vector2(0, 176),
+                new Vector2(640, 184),
+                TextureRect.StretchModeEnum.KeepAspectCovered,
+                TextureFilterEnum.Nearest);
+            grave.Modulate = new Color(0.48f, 0.44f, 0.62f, 0.78f);
             AddChild(grave);
         }
 
         // ==================== 全屏 16:9 伪动态海报层 ====================
-        // 采用原生分辨率 UV 着色器实现丝滑亚像素呼吸 + 披风/围巾微风拂动 + 高光呼吸脉冲，
-        // 彻底规避 640×360 像素吸附导致的顶点抖动！
         _posterPivot = new Control
         {
             Position = Vector2.Zero,
@@ -153,19 +154,16 @@ public partial class CharacterSelectUi : Control
         AddChild(_posterPivot);
 
         _posterShaderMat = CreatePosterLivingMaterial();
-        _posterRect = new TextureRect
-        {
-            Position = Vector2.Zero,
-            Size = new Vector2(640, 360),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            TextureFilter = TextureFilterEnum.Linear,
-            Material = _posterShaderMat,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
+        _posterRect = GothicUiTheme.CreateSizedTextureRect(
+            null,
+            Vector2.Zero,
+            new Vector2(640, 360),
+            TextureRect.StretchModeEnum.KeepAspectCovered,
+            TextureFilterEnum.Linear);
+        _posterRect.Material = _posterShaderMat;
         _posterPivot.AddChild(_posterRect);
 
-        // ==================== 海报未就绪时的极简动态像素立绘舞台（无丑方框！） ====================
+        // ==================== 海报未就绪时的极简动态像素立绘舞台 ====================
         _liveStage = new Control
         {
             Position = new Vector2(332, 46),
@@ -174,40 +172,30 @@ public partial class CharacterSelectUi : Control
         };
         AddChild(_liveStage);
 
-        var groundShadow = new TextureRect
-        {
-            Texture = PixelArtFactory.GetShadowTexture(48, 12),
-            Position = new Vector2(68, 198),
-            Size = new Vector2(124, 24),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            TextureFilter = TextureFilterEnum.Nearest,
-            Modulate = new Color(1f, 1f, 1f, 0.80f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
+        var groundShadow = GothicUiTheme.CreateSizedTextureRect(
+            PixelArtFactory.GetShadowTexture(48, 12),
+            new Vector2(68, 198),
+            new Vector2(124, 24),
+            TextureRect.StretchModeEnum.Scale,
+            TextureFilterEnum.Nearest);
+        groundShadow.Modulate = new Color(1f, 1f, 1f, 0.80f);
         _liveStage.AddChild(groundShadow);
 
-        _liveSpriteRect = new TextureRect
-        {
-            Position = new Vector2(28, 16),
-            Size = new Vector2(204, 204),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
+        _liveSpriteRect = GothicUiTheme.CreateSizedTextureRect(
+            null,
+            new Vector2(28, 16),
+            new Vector2(204, 204),
+            TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilterEnum.Nearest);
         _liveStage.AddChild(_liveSpriteRect);
 
-        _lockedStageBadge = new TextureRect
-        {
-            Position = new Vector2(92, 74),
-            Size = new Vector2(76, 76),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            Visible = false,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
+        _lockedStageBadge = GothicUiTheme.CreateSizedTextureRect(
+            null,
+            new Vector2(92, 74),
+            new Vector2(76, 76),
+            TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilterEnum.Nearest);
+        _lockedStageBadge.Visible = false;
         _liveStage.AddChild(_lockedStageBadge);
 
         _stageStatusLabel = new Label
@@ -218,18 +206,40 @@ public partial class CharacterSelectUi : Control
             Visible = false,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_stageStatusLabel, 10, GothicUiTheme.TextMuted, 2);
+        GothicUiTheme.StyleCinemaLabel(_stageStatusLabel, 10, new Color("#c2bacd", 0.88f), glyphSpacing: 3);
         _liveStage.AddChild(_stageStatusLabel);
 
-        // ==================== 角色专属加色发光粒子层（燃烧余烬 / 星海星尘） ====================
+        // ==================== 角色专属加色发光粒子层 ====================
         BuildLivingParticles();
 
-        // 左上角极低调的「‹ 返回」主菜单入口
+        // 左翼无缝羽化墨纱底幕（彻底取代半透明圆角方框，右侧平滑归零毫无切边！）
+        var veilTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Gothic/dossier_veil_left.png");
+        if (veilTex != null)
+            AddChild(GothicUiTheme.CreateSizedTextureRect(veilTex, Vector2.Zero, new Vector2(316f, 360f)));
+
+        // 左上角电影级极简「返回」入口（定制渐隐圣金细针 + 雕版宋体，零 ASCII 符号 ‹）
+        var backRow = new Control
+        {
+            Position = new Vector2(18, 14),
+            Size = new Vector2(76, 20),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(backRow);
+
+        var needleTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Title/hint_needle_left.png");
+        TextureRect backNeedle = null;
+        if (needleTex != null)
+        {
+            backNeedle = GothicUiTheme.CreateSizedTextureRect(needleTex, new Vector2(0, 7), new Vector2(18, 5));
+            backNeedle.Modulate = new Color(1f, 1f, 1f, 0.78f);
+            backRow.AddChild(backNeedle);
+        }
+
         var backBtn = new Button
         {
-            Text = "‹ 返回",
-            Position = new Vector2(14, 10),
-            Size = new Vector2(54, 20),
+            Text = "返回",
+            Position = new Vector2(22, 0),
+            Size = new Vector2(52, 20),
             Alignment = HorizontalAlignment.Left,
             FocusMode = FocusModeEnum.None,
             Flat = true,
@@ -241,106 +251,176 @@ public partial class CharacterSelectUi : Control
         backBtn.AddThemeStyleboxOverride("hover", emptyStyle);
         backBtn.AddThemeStyleboxOverride("pressed", emptyStyle);
         backBtn.AddThemeStyleboxOverride("focus", emptyStyle);
-        var (bFont, bSize) = GothicUiTheme.GetPixelFont(11);
+        var bFont = GothicUiTheme.GetSerifMenuFont(extraGlyphSpacing: 3);
         if (bFont != null)
             backBtn.AddThemeFontOverride("font", bFont);
-        backBtn.AddThemeFontSizeOverride("font_size", bSize);
-        backBtn.AddThemeColorOverride("font_color", new Color("#b8acc9", 0.78f));
-        backBtn.AddThemeColorOverride("font_hover_color", GothicUiTheme.TextGold);
-        backBtn.AddThemeColorOverride("font_pressed_color", GothicUiTheme.TextEmber);
-        backBtn.AddThemeColorOverride("font_outline_color", GothicUiTheme.OutlineDark);
-        backBtn.AddThemeConstantOverride("outline_size", 2);
-        backBtn.MouseEntered += () => AudioManager.Instance?.PlaySfx("ui_hover", 0.05f, -12f);
+        backBtn.AddThemeFontSizeOverride("font_size", 10);
+        backBtn.AddThemeColorOverride("font_color", new Color("#d2cbc4", 0.82f));
+        backBtn.AddThemeColorOverride("font_hover_color", new Color("#f8e0ae", 1f));
+        backBtn.AddThemeColorOverride("font_pressed_color", new Color("#ffae52", 1f));
+        backBtn.AddThemeConstantOverride("outline_size", 0);
+        backBtn.MouseEntered += () =>
+        {
+            AudioManager.Instance?.PlaySfx("ui_hover", 0.05f, -12f);
+            if (backNeedle != null)
+            {
+                var tw = CreateTween();
+                tw.SetParallel(true);
+                tw.TweenProperty(backNeedle, "position:x", -3f, 0.14f);
+                tw.TweenProperty(backNeedle, "modulate:a", 1f, 0.14f);
+            }
+        };
+        backBtn.MouseExited += () =>
+        {
+            if (backNeedle != null)
+            {
+                var tw = CreateTween();
+                tw.SetParallel(true);
+                tw.TweenProperty(backNeedle, "position:x", 0f, 0.14f);
+                tw.TweenProperty(backNeedle, "modulate:a", 0.78f, 0.14f);
+            }
+        };
         backBtn.Pressed += () =>
         {
             AudioManager.Instance?.PlaySfx("ui_click", 0.04f, -7f);
             RequestReturnTitle?.Invoke();
         };
-        AddChild(backBtn);
+        backRow.AddChild(backBtn);
 
-        // 右上角极低调的全屏快捷键微标
+        // 右上角极克制 Cinzel 微标（与主菜单右下角版本号同源克制美学）
         var f11Hint = new Label
         {
             Text = "F11",
-            Position = new Vector2(604, 8),
-            Size = new Vector2(28, 12),
+            Position = new Vector2(602, 12),
+            Size = new Vector2(26, 12),
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(f11Hint, 9, new Color("#7f7694", 0.65f), 1);
+        GothicUiTheme.StyleCinemaLabel(f11Hint, 7, new Color("#bab8c6", 0.52f), glyphSpacing: 1, useCinzel: true);
         AddChild(f11Hint);
     }
 
     private void BuildLeftFloatingCard()
     {
-        // 对标《杀戮尖塔 2》左侧悬浮通透暗卡：无厚重铁框、不抢海报视觉重心！
-        _infoCard = new PanelContainer
+        // 无方框无圆角电影级左翼角色档案（直接浮于左侧墨染羽化底幕之上！）
+        _infoDossier = new Control
         {
-            Position = new Vector2(46, 96),
-            Size = new Vector2(246, 146),
+            Position = new Vector2(32, 66),
+            Size = new Vector2(248, 206),
             MouseFilter = MouseFilterEnum.Ignore
         };
+        AddChild(_infoDossier);
 
-        var glass = new StyleBoxFlat
+        var col = new VBoxContainer
         {
-            BgColor = new Color(0.05f, 0.04f, 0.09f, 0.64f),
-            CornerRadiusTopLeft = 6,
-            CornerRadiusTopRight = 6,
-            CornerRadiusBottomLeft = 6,
-            CornerRadiusBottomRight = 6,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 12,
-            ContentMarginBottom = 12
+            Position = Vector2.Zero,
+            Size = new Vector2(248, 206),
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        _infoCard.AddThemeStyleboxOverride("panel", glass);
-        AddChild(_infoCard);
+        col.AddThemeConstantOverride("separation", 6);
+        _infoDossier.AddChild(col);
 
-        var col = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        col.AddThemeConstantOverride("separation", 5);
-        _infoCard.AddChild(col);
-
-        // 1. 角色大名
-        _nameLabel = new Label { Text = "灰烬" };
-        GothicUiTheme.StyleLabel(_nameLabel, 20, GothicUiTheme.TextGold, 3);
+        // 1. 雕版宋体角色大名
+        _nameLabel = new Label { Text = "灰烬", MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(_nameLabel, 22, new Color("#f6d294"), glyphSpacing: 5);
         col.AddChild(_nameLabel);
 
-        // 2. 极简属性一行（生命 · 闪避 · 定位）
-        _metaLabel = new Label { Text = "♥ 100   ·   战术滑步   ·   均衡" };
-        GothicUiTheme.StyleLabel(_metaLabel, 10, GothicUiTheme.TextPrimary, 2);
-        col.AddChild(_metaLabel);
+        // 2. 左锚渐隐古铜雕花细线
+        _nameDivider = GothicUiTheme.CreateOrnamentIcon(
+            "res://Assets/Sprites/UI/Gothic/ornament_divider_left.png",
+            new Vector2(188, 7),
+            TextureRect.StretchModeEnum.Scale);
+        _nameDivider.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        col.AddChild(_nameDivider);
 
-        // 3. 精炼短句
+        // 3. 精炼属性一行（哥特红晶微标 + 数值 | 闪避 | 定位，彻底去除 Unicode ♥）
+        var metaRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        metaRow.AddThemeConstantOverride("separation", 6);
+        col.AddChild(metaRow);
+
+        metaRow.AddChild(GothicUiTheme.CreateOrnamentIcon("res://Assets/Sprites/UI/Gothic/icon_hp_drop.png", new Vector2(10, 10)));
+
+        _hpValLabel = new Label { Text = "6", MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(_hpValLabel, 9, new Color("#f2e8da"), glyphSpacing: 1, useCinzel: true);
+        metaRow.AddChild(_hpValLabel);
+
+        metaRow.AddChild(CreateVerticalHairline());
+
+        _dashValLabel = new Label { Text = "战术翻滚", MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(_dashValLabel, 9, new Color("#e2dad0"), glyphSpacing: 1);
+        metaRow.AddChild(_dashValLabel);
+
+        metaRow.AddChild(CreateVerticalHairline());
+
+        _roleValLabel = new Label { Text = "均衡", MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(_roleValLabel, 9, new Color("#e8c88c"), glyphSpacing: 1);
+        metaRow.AddChild(_roleValLabel);
+
+        // 4. 人物短句
         _taglineLabel = new Label
         {
             Text = "进退有度的武装行者。",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(238, 0),
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_taglineLabel, 10, new Color("#cfc6dc"), 2);
+        GothicUiTheme.StyleCinemaLabel(_taglineLabel, 10, new Color("#cec6be", 0.92f), glyphSpacing: 1);
         col.AddChild(_taglineLabel);
 
-        // 4. 极简三武装一行微缩图标（主 / 副 / 特）
+        // 5. 三武装微缩曜石铭牌行
         _weaponsStrip = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        _weaponsStrip.AddThemeConstantOverride("separation", 8);
+        _weaponsStrip.AddThemeConstantOverride("separation", 5);
         col.AddChild(_weaponsStrip);
 
-        // 5. 极简特性一行
-        _passiveLabel = new Label
+        // 6. 特性区块（定制哥特鎏金菱锋星芒 + 标题与描述，零 Unicode ◆）
+        var passiveBox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        passiveBox.AddThemeConstantOverride("separation", 2);
+        col.AddChild(passiveBox);
+
+        var passiveHeader = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        passiveHeader.AddThemeConstantOverride("separation", 5);
+        passiveBox.AddChild(passiveHeader);
+
+        passiveHeader.AddChild(GothicUiTheme.CreateOrnamentIcon("res://Assets/Sprites/UI/Title/menu_cursor_sigil.png", new Vector2(9, 9)));
+
+        _passiveTitleLabel = new Label { Text = "快刀断换", MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(_passiveTitleLabel, 9, new Color("#f2cf88"), glyphSpacing: 2);
+        passiveHeader.AddChild(_passiveTitleLabel);
+
+        _passiveDescLabel = new Label
         {
             Text = "",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(236, 0),
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        GothicUiTheme.StyleLabel(_passiveLabel, 9, GothicUiTheme.TextGold, 2);
-        col.AddChild(_passiveLabel);
+        GothicUiTheme.StyleCinemaLabel(_passiveDescLabel, 9, new Color("#d2cbc4", 0.88f), glyphSpacing: 0);
+        passiveBox.AddChild(_passiveDescLabel);
+    }
+
+    private static Control CreateVerticalHairline()
+    {
+        var holder = new CenterContainer
+        {
+            CustomMinimumSize = new Vector2(4, 11),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        holder.AddChild(new ColorRect
+        {
+            CustomMinimumSize = new Vector2(1, 8),
+            Color = new Color("#b89c72", 0.45f),
+            MouseFilter = MouseFilterEnum.Ignore
+        });
+        return holder;
     }
 
     private void BuildBottomSlotsAndConfirm()
     {
-        // 底部居中 4 个纯净无字方形角色槽（严格复刻杀戮尖塔 2 干净利落的视觉重心！）
+        // 底部居中 4 枚锻铁切角角色槽（与底部视觉水平线浑然一体）
         var slotsRow = new HBoxContainer
         {
-            Position = new Vector2(204, 296),
-            Size = new Vector2(232, 48),
+            Position = new Vector2(198, 294),
+            Size = new Vector2(244, 50),
             Alignment = BoxContainer.AlignmentMode.Center
         };
         slotsRow.AddThemeConstantOverride("separation", 10);
@@ -351,47 +431,16 @@ public partial class CharacterSelectUi : Control
             var ch = GameCatalog.Characters[i];
             int idx = i;
 
-            var normalStyle = new StyleBoxFlat
-            {
-                BgColor = new Color(0.06f, 0.05f, 0.10f, 0.82f),
-                BorderColor = new Color("#3a324a"),
-                BorderWidthLeft = 1,
-                BorderWidthRight = 1,
-                BorderWidthTop = 1,
-                BorderWidthBottom = 1,
-                CornerRadiusTopLeft = 2,
-                CornerRadiusTopRight = 2,
-                CornerRadiusBottomLeft = 2,
-                CornerRadiusBottomRight = 2,
-                ContentMarginLeft = 2,
-                ContentMarginRight = 2,
-                ContentMarginTop = 2,
-                ContentMarginBottom = 2
-            };
-            var selectedStyle = new StyleBoxFlat
-            {
-                BgColor = new Color(0.10f, 0.07f, 0.12f, 0.94f),
-                BorderColor = ch.AccentColor,
-                BorderWidthLeft = 2,
-                BorderWidthRight = 2,
-                BorderWidthTop = 2,
-                BorderWidthBottom = 2,
-                CornerRadiusTopLeft = 2,
-                CornerRadiusTopRight = 2,
-                CornerRadiusBottomLeft = 2,
-                CornerRadiusBottomRight = 2,
-                ContentMarginLeft = 2,
-                ContentMarginRight = 2,
-                ContentMarginTop = 2,
-                ContentMarginBottom = 2
-            };
+            var normalStyle = GothicUiTheme.PanelSlotFrame(selected: false, pad: 4);
+            var selectedStyle = GothicUiTheme.PanelSlotFrame(selected: true, pad: 4);
             _slotNormalStyles.Add(normalStyle);
             _slotSelectedStyles.Add(selectedStyle);
 
             var frame = new PanelContainer
             {
-                CustomMinimumSize = new Vector2(44, 44),
-                SizeFlagsVertical = SizeFlags.ShrinkEnd
+                CustomMinimumSize = new Vector2(46, 46),
+                SizeFlagsVertical = SizeFlags.ShrinkEnd,
+                TextureFilter = TextureFilterEnum.Linear
             };
             frame.AddThemeStyleboxOverride("panel", normalStyle);
             slotsRow.AddChild(frame);
@@ -402,14 +451,19 @@ public partial class CharacterSelectUi : Control
                 Flat = true,
                 FocusMode = FocusModeEnum.None,
                 MouseDefaultCursorShape = CursorShape.PointingHand,
-                CustomMinimumSize = new Vector2(40, 40)
+                CustomMinimumSize = new Vector2(38, 38)
             };
+            var empty = new StyleBoxEmpty();
+            btn.AddThemeStyleboxOverride("normal", empty);
+            btn.AddThemeStyleboxOverride("hover", empty);
+            btn.AddThemeStyleboxOverride("pressed", empty);
+            btn.AddThemeStyleboxOverride("focus", empty);
 
-            var icon = GothicUiTheme.CreatePixelIcon(ch.AvatarIcon, new Vector2(40, 40));
-            icon.SetAnchorsPreset(LayoutPreset.FullRect);
+            var icon = GothicUiTheme.CreatePixelIcon(ch.AvatarIcon, new Vector2(38, 38));
+            icon.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             icon.MouseFilter = MouseFilterEnum.Ignore;
             if (!ch.IsPlayable)
-                icon.Modulate = new Color(0.58f, 0.55f, 0.66f, 0.90f);
+                icon.Modulate = new Color(0.56f, 0.54f, 0.64f, 0.85f);
             btn.AddChild(icon);
 
             btn.MouseEntered += () => AudioManager.Instance?.PlaySfx("ui_hover", 0.06f, -12f);
@@ -417,12 +471,21 @@ public partial class CharacterSelectUi : Control
             frame.AddChild(btn);
         }
 
-        // 右侧靠边确认启程按钮（复刻杀戮尖塔 2 右侧利落确认键）
-        _startBtn = GothicUiTheme.CreateGothicButton("启程 ▸", 12, accentEmber: true);
-        _startBtn.Position = new Vector2(548, 240);
-        _startBtn.Size = new Vector2(82, 36);
+        // 右下齐平精雕曜石「启程」铭牌（与底部角色槽共享地平线，不再悬空遮挡海报右侧主体！）
+        _startBtn = GothicUiTheme.CreateGothicButton("启程", 12, accentEmber: true, glyphSpacing: 6);
+        _startBtn.Position = new Vector2(512, 300);
+        _startBtn.Size = new Vector2(102, 34);
         _startBtn.Pressed += OnStartPressed;
         AddChild(_startBtn);
+
+        var sigilTex = PixelArtFactory.LoadExternalTexture("res://Assets/Sprites/UI/Title/menu_cursor_sigil.png");
+        _startSigil = GothicUiTheme.CreateSizedTextureRect(
+            sigilTex,
+            new Vector2(522, 311),
+            new Vector2(12, 12),
+            TextureRect.StretchModeEnum.KeepAspectCentered);
+        _startSigil.PivotOffset = new Vector2(6f, 6f);
+        AddChild(_startSigil);
     }
 
     private void SelectSlot(int index, bool playSfx)
@@ -443,41 +506,50 @@ public partial class CharacterSelectUi : Control
             _slotFrames[i].AddThemeStyleboxOverride("panel", selected ? _slotSelectedStyles[i] : _slotNormalStyles[i]);
             _slotFrames[i].Modulate = selected
                 ? Colors.White
-                : (ch.IsPlayable ? new Color(0.75f, 0.72f, 0.82f) : new Color(0.55f, 0.52f, 0.62f));
+                : (ch.IsPlayable ? new Color(0.76f, 0.74f, 0.82f) : new Color(0.56f, 0.54f, 0.64f));
         }
 
-        // 更新左侧浮层卡情报
+        // 更新左翼角色档案情报
+        Color displayAccent = _currentChar.IsPlayable
+            ? new Color("#f6d294")
+            : (_currentChar.Id == "swordsman" ? new Color("#a8dcff") : new Color("#9b95a8"));
         _nameLabel.Text = _currentChar.DisplayName;
-        GothicUiTheme.StyleLabel(_nameLabel, 20, _currentChar.AccentColor, 3);
+        GothicUiTheme.StyleCinemaLabel(_nameLabel, 22, displayAccent, glyphSpacing: 5);
 
-        string hpTxt = _currentChar.BaseMaxHp > 0 ? $"♥ {_currentChar.BaseMaxHp}" : "♥ —";
-        _metaLabel.Text = $"{hpTxt}   ·   {_currentChar.DashName}   ·   {_currentChar.RoleTag}";
+        _hpValLabel.Text = _currentChar.BaseMaxHp > 0 ? $"{_currentChar.BaseMaxHp}" : "—";
+        _dashValLabel.Text = _currentChar.DashName;
+        _roleValLabel.Text = _currentChar.RoleTag;
         _taglineLabel.Text = _currentChar.Tagline;
 
         RebuildWeaponsStrip(_currentChar);
 
-        _passiveLabel.Text = $"◆ {_currentChar.PassiveTitle}：{_currentChar.PassiveDesc}";
+        _passiveTitleLabel.Text = _currentChar.PassiveTitle;
+        _passiveDescLabel.Text = _currentChar.PassiveDesc;
 
-        // 轻量淡入位移转场
-        _infoCard.Modulate = new Color(1f, 1f, 1f, 0f);
-        _infoCard.Position = new Vector2(38, 96);
+        // 电影级轻柔滑入淡现
+        _infoDossier.Modulate = new Color(1f, 1f, 1f, 0f);
+        _infoDossier.Position = new Vector2(24, 66);
         var tw = CreateTween();
         tw.SetParallel(true);
-        tw.TweenProperty(_infoCard, "modulate:a", 1f, 0.16f);
-        tw.TweenProperty(_infoCard, "position:x", 46f, 0.16f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(_infoDossier, "modulate:a", 1f, 0.20f)
+            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(_infoDossier, "position:x", 32f, 0.22f)
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
 
         RefreshStageVisual(_currentChar);
 
         if (_currentChar.IsPlayable)
         {
             _startBtn.Disabled = false;
-            _startBtn.Text = "启程 ›";
+            _startBtn.Text = "启程";
+            if (_startSigil != null) _startSigil.Visible = true;
             GameManager.Instance?.SelectCharacter(_currentChar.Id);
         }
         else
         {
             _startBtn.Disabled = true;
             _startBtn.Text = string.IsNullOrEmpty(_currentChar.LockedHint) ? "未解锁" : _currentChar.LockedHint;
+            if (_startSigil != null) _startSigil.Visible = false;
         }
     }
 
@@ -493,19 +565,31 @@ public partial class CharacterSelectUi : Control
 
     private void AddCompactWeaponChip(string iconFile, string weaponName, bool playable)
     {
-        var box = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        box.AddThemeConstantOverride("separation", 3);
-        _weaponsStrip.AddChild(box);
+        var tray = new PanelContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        tray.AddThemeStyleboxOverride(
+            "panel",
+            GothicUiTheme.PanelObsidianFrame(
+                new Color(playable ? "#7c694e" : "#4b4658", 0.56f),
+                padX: 5,
+                padY: 3,
+                bgAlpha: 0.62f));
+        _weaponsStrip.AddChild(tray);
 
-        var icon = GothicUiTheme.CreatePixelIcon(iconFile, new Vector2(30, 15));
+        var box = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        box.AddThemeConstantOverride("separation", 4);
+        tray.AddChild(box);
+
+        var icon = GothicUiTheme.CreatePixelIcon(iconFile, new Vector2(26, 13));
         if (!playable)
-            icon.Modulate = new Color(0.68f, 0.65f, 0.76f, 0.85f);
+            icon.Modulate = new Color(0.65f, 0.62f, 0.72f, 0.80f);
         box.AddChild(icon);
 
-        // 只取极简短名，保持一行清爽不折行
         string shortName = weaponName.Split(' ')[0];
-        var lbl = new Label { Text = shortName };
-        GothicUiTheme.StyleLabel(lbl, 9, playable ? GothicUiTheme.TextPrimary : GothicUiTheme.TextMuted, 2);
+        var lbl = new Label { Text = shortName, MouseFilter = MouseFilterEnum.Ignore };
+        GothicUiTheme.StyleCinemaLabel(lbl, 9, playable ? new Color("#eae2d8") : new Color("#8e889b"), glyphSpacing: 0);
         box.AddChild(lbl);
     }
 
@@ -810,6 +894,12 @@ void fragment() {
                 _idleIdx = (_idleIdx + 1) % _activeIdleFrames.Length;
                 _liveSpriteRect.Texture = _activeIdleFrames[_idleIdx];
             }
+        }
+        // 3. 右下启程铭牌的鎏金菱锋微呼吸脉冲
+        if (_startSigil != null && _startSigil.Visible)
+        {
+            float s = 0.92f + 0.12f * (0.5f + 0.5f * MathF.Sin(_time * 3.2f));
+            _startSigil.Scale = new Vector2(s, s);
         }
     }
 }

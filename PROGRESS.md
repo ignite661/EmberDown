@@ -1,6 +1,6 @@
 # EmberDown 开发进度、架构约定与未来规划总档案
 
-> 最后更新：2026-12-12（`v0.1.2-dev`）· 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素滤镜 + `physics_interpolation=true` 原生高刷平滑移动，默认窗口 `1280×720`，`F11` 全屏）
+> 最后更新：2026-12-14 22:45（**`v0.1.5` 小版本已推送 GitHub** · 全量 `--import` 并 `0 警告 0 错误` 编译通过，实机 `errors: []`）· 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素滤镜 + `physics_interpolation=true` 原生高刷平滑移动，默认窗口 `1280×720`，`F11` 全屏）
 > 项目路径：`d:\Godot\GodotProject\EmberDown` · GitHub：https://github.com/ignite661/EmberDown · 姐妹协作：星喵（架构/主程/管线）+ 夕娜（音频/协同实现）
 
 ---
@@ -9,9 +9,11 @@
 
 ### 1.1 核心定位
 - 原创暗黑哥特 32-bit 像素风 **2.5D 硬核动作肉鸽**（纯原创 IP）：
-  - **局内推图模式（2026-12-09 最终定案！）**：**《以撒的结合》实体门网格地牢 × 《土豆兄弟》并行刷怪轨道引擎 × 重局内机制质变 Build**（详见架构蓝图 [DESIGN_ACT1_DUNGEON.md](file:///d:/Godot/GodotProject/EmberDown/DESIGN_ACT1_DUNGEON.md)）：
-    - 每幕生成 9～11 间连通网格房（起始 / 普通清剿 / 血月限时潮汐 / 精英 / 金色遗物宝箱 / 篝火锻造 / 黑市商人 / `?` 碎片奇遇 / 隐藏裂缝 / Boss 房），玩家直接推开四向实体哥特大门切换房间；已清房移速 +35% 并支持小地图一键传送零拖沓。
-    - 单房采用多条并行刷怪轨道 + `0.85s` 地面裂土法阵预警（踩中自动挪位）+ 全局 `2 近战 / 2 远程` 攻击令牌池，清房全图金币磁吸。
+  - **局内推图模式（2026-12-13 重大架构进化定案！）**：**《杀戮尖塔》式横向水平分叉命运星图（路线博弈抉择） × 清房展卷选路 → 实体哥特大门破土升起 × 《土豆兄弟》并行刷怪轨道引擎 × 重局内机制质变 Build**：
+    - **核心空间哲学（王的灵魂小巧思！）**：星图采用 **从左至右的水平展开（绝非自下而上的等级天梯）**——地狱、人间（炼狱）、天堂不是上下级，而是平等的水平地平线：**众生皆平等，神不比谁高贵，人也不全是平庸的，恶魔和野狗也会有高洁的灵魂！**
+    - **单幕四拍呼吸结构（预留三幕 + 集齐三圣印进隐藏第四幕真结局）**：前段发育起手 → **全路线必经「中期喘息大宝箱」** → 后段高随机多门博弈（含稀世高回报 **「神谕圣堂」** 与刺激的偶发双精英门） → 战前最终篝火 → 关底固定 Boss（Act I 熔炉屠夫）。
+    - **地图呈现定调（90 分王认证路线 B！）**：泛黄焦边羊皮古卷（纸纤维内以暖褐铜版蚀刻水印柔和融入 1841 卢浮宫公版《万魔殿》与多雷灵魂风暴）× 自研沾水羽笔纯黑粗犷涂鸦星徽 × 鲜红朱砂毛笔落印 × 随章节变化的暗黑小调星辰钟磬与深渊暗涌声景。
+    - 单房继续沿用多条并行刷怪轨道 + `0.85s` 地面裂土法阵预警（踩中自动挪位）+ 全局 `2 近战 / 2 远程` 攻击令牌池，清房全图金币磁吸。
   - **三章大地图规划（但丁《神曲》逆向升天视觉反差）**：
     1. **Act I · 地狱（血月冥墓）**：复用现有 2.5D 血月墓道，深猩血月 + 黑曜冷石 + 余烬，关底 Boss **熔炉屠夫**。
     2. **Act II · 炼狱（灰烬人间）**：灰雾残垣 / 废弃修道院，冷银灰雾 + 锈铁古铜。
@@ -41,12 +43,12 @@
 | :--- | :---: | :--- |
 | **工程骨架与数据存档** | 100% | `project.godot`、`EmberDown.csproj`、`Scenes/Main/Main.tscn`、`Scripts/Main/MainController.cs`（支持 `-- --stage=N` 直进关卡 + `F11` 全屏）、`Scripts/Data/{CharacterData,GunData,MeleeData,EnemyData,StageData,PlayerSaveData,GameCatalog}.cs`、`Scripts/Autoloads/GameManager.cs` |
 | **32-bit 自机动作状态机与动捕驱动 2D 管线（Ash v3.1 定版）** | 100% | `Scripts/Player/PlayerController.cs` + `Assets/Sprites/Player/Rig/` + `Tools/build_hero_v3.py` + `Tools/pixel3d_pipeline/extract_fbx_pose2d.py`：保留原画级 32-bit 颜值，实装完整动作状态机（`Idle8` 8 帧战术呼吸、`RunStart2` 2 帧爆发起步、`Run8` Mixamo 真人动捕 2D 骨骼驱动 25°–28.5° 大跨步疾驰、`RunStop5` 5 帧 340ms 丝滑急停刹车+红围巾翻越回折、`Hurt2` 2 帧后仰、`Roll6` 6 帧严格无敌翻滚）；双持枪姿态自动切换（纯奔跑士兵 76 式低姿斜抱 `arm_m4a1_sprint` / `arm_pistol_sprint` 且肩甲大臂死锁肩窝 ↔ 开火 0 延迟瞬切平端稳射）；全身 6 帧二段连斩（`hero_slash_combo1_6f` 正手斜下重斩 ↔ `hero_slash_combo2_6f` 反手上撩连斩，手绘像素 Smear + F3–F5 独立可取消收刀 + 命中 F1 Smear 定格卡肉）；克制渐隐 4×3 细石脚尘 + 120ms 动作输入缓冲 + 脚下弹药/换弹/翻滚微条 + 头顶切枪名 |
-| **极简主菜单、选人界面、字体与暂停菜单** | 100% | `Scripts/UI/{TitleScreenUi,CharacterSelectUi,GothicUiTheme,CombatHud,PauseOverlay}.cs`：全屏哥特极简主菜单（`Cinzel Bold` 雕版大标题 + 血月燃烧火盆/支持热插拔 `poster_title.png` + `Assets/Audio/Music/title_bgm.{ogg\|wav\|mp3}` BGM 自动循环淡入 + 内嵌音量滑块）→ 杀戮尖塔 2 风选人界面（已实装 **灰烬 `poster_ash.png`** 与 **剑士 `poster_swordsman.png`** 实体丙烯海报 + 原生分辨率 UV 呼吸/披风微风着色器 + 双层加色发光余烬/星尘粒子）+ 全局升级 **霞鹜文楷 Medium + Cinzel Bold**（像素符号 Fallback）；战斗 HUD 彻底去底部大框；`Esc` 随时呼出暂停菜单 |
+| **全前端零 AI 味哥特 UI 体系（冷开场 + 主菜单 + 选人 + 暂停 + HUD + 弹窗 + 小地图）** | 100% | `Scripts/UI/{TitleScreenUi,CharacterSelectUi,GothicUiTheme,CombatHud,PauseOverlay,DungeonChoiceModal,DungeonMinimapHud}.cs` + `Tools/{build_title_ui_assets,build_gothic_ui_assets}.py` + `Assets/Sprites/UI/{Title,Gothic}/` + `Assets/Fonts/NotoSerifSC-UI.ttf`（全项目脚本自动采集 1,441 字、605.5 KB 零字体回退）：1.85s 纯黑十字余烬圣徽冷开场 → 方案 B 左翼画卷主菜单（纯英文 3D 金属雕刻 Logo + 思源雕版宋体柔影排版 + 定制羽化暗金光带/菱锋星芒游标 + 墨染设置抽屉与锻铁菱形音量滑块）→ 左翼无缝羽化墨纱无框选人档案与锻铁鎏金槽位 → 同源墨染暂停界面（彻底淘汰原生 `HSlider`）→ 全站零圆角锻铁曜石 HUD/小地图/遗物篝火奇遇弹窗 + 柔化径向受击血晕 + 魂系浮空 Boss 血条 |
 | **72×36 军械图鉴与角色徽章图标** | 100% | `Assets/Sprites/UI/{icon_knife,icon_pistol,icon_m4a1,icon_hero_avatar,icon_char_swordsman,icon_char_locked,icon_char_swordsman_w1~3}.png`（工具 `Tools/build_weapon_art.py` & `Tools/build_char_select_icons.py`） |
-| **Act I 血月墓道 & 2.5D 庭院环境** | 100% | `Scripts/Combat/CemeteryEnvironment.cs` + `Assets/Sprites/Environment/Cemetery/`：Godot 4.5 `Parallax2D` 血月/群山/荒冢 3 层视差、2.5D 裂纹墓道、哥特石像/枯树/墓碑、离线烘焙 `brazier_flame.res` 火焰 + 摇曳 `PointLight2D` + 飘浮余烬；新增 `BuildCourtyard` 宽阔庭院模式（纵向走位拓宽至 `212px`，自然石壁取代弹出铁栏杆） |
-| **以撒式网格地牢与刷怪导演（Milestone 1）** | 100% | `Scripts/Dungeon/{DungeonTypes,DungeonFloorGenerator,DungeonSessionController,RoomDoor,SpawnTelegraph}.cs` + `Scripts/UI/DungeonMinimapHud.cs`：`5×5` 网格 10 间连通房、四向实体哥特门、跨房血量/弹药/金币继承、已清房 `+35%` 移速 + `Tab` 小地图一键传送、`0.85s` 地面红叉裂土预警、并行轨道刷怪、32s 血月限时割草、清房全图金币磁吸、篝火/金宝箱/黑市/血月石碑 `E` 键实景交互 |
-| **32-bit 敌人美术与动画** | 100% | `Scripts/Enemy/EnemyController.cs` + `Assets/Sprites/Enemies/`（8 张 32-bit 精灵表，工具 `Tools/build_enemies_cc0.py` & `Tools/build_brute_boss.py`）：<br>· **焦炭骸骨 (`zombie_melee`)**：8 帧行走 + 6 帧破土重生（苍骨+血红残布）<br>· **灰烬提灯灵 (`skeleton_ranged`)**：4 帧飘浮幽魂提灯人（火球从灯笼高度射出）<br>· **地狱冥犬 (`hell_hound`)**：4 帧黑曜余烬奔跑 + 伏地蓄力低空高速扑击 AI (`FastPouncer`)，已编入 1-1 / 1-2 战区波次<br>· **熔炉屠夫 (`brute_boss`)**：原创 112×96 32-bit 首领（6 帧踏步 + 4 帧熔炉过载蓄力 + 4 帧重装冲锋热浪 + 擦地火星尘烟）<br>· **余烬魂爆死亡 (`enemy_death_5f`)**：5 帧血焰爆散 + 血珠火星（Boss 3 重连爆） |
-| **20 通道真枪音频与暴击系统** | 95% | `Scripts/Utils/SfxFactory.cs` + `Scripts/Autoloads/AudioManager.cs` + `Assets/Audio/Sfx/`（32 条 16-bit 44.1kHz PCM WAV）：夕娜精制 USP-S 3 变体与 CS 风爆头 Dink `crit_headshot.wav`、M9 挥砍与专属 `crit_melee.wav`、M4A1 3 变体、独立换弹、战术翻滚 `dodge_roll.wav`、机械/UI 音效 |
+| **Act I 血月墓道 & 2.5D 玄武庭院环境** | 100% | `Scripts/Combat/CemeteryEnvironment.cs` + `Tools/build_cemetery_road.py` + `Assets/Sprites/Environment/Cemetery/`：Godot 4.5 `Parallax2D` 3 层视差、**Style B1 精雕玄武大石板**（`512×232` 零竖向穿帮 + `road_25d_normal.png` 像素法线联动 4 盏摇曳 `PointLight2D` 火盆实时凹凸打光 + 房间种子随机贴花 `floor_decal_0..3.png`）、重绘哥特矮石墙/铁围栏/32-bit 砌石左右侧壁 `side_wall_tile.png` /双层玄武石火盆基座 `brazier_stand.png`（承接 `brazier_flame.res` 原生三脚铁火盆）、纵向 `212px` 宽庭院 + `54px` 加高北拱门 |
+| **横向尖塔命运星图、破土大门与神谕圣堂（`v0.1.5` · 破土大门圆满收官！）** | 95% | `Scripts/Dungeon/{DungeonTypes,ActMapGraph,ActMapGenerator,DungeonSessionController,RoomDoor,SpawnTelegraph}.cs` + `Scripts/UI/{ActStarMapUi,DungeonChoiceModal,CombatHud}.cs` + `Tools/{build_starmap_parchment_v3,build_starmap_audio,build_gothic_gates}.py` + `Assets/Sprites/UI/StarMap/*` + `Assets/Sprites/Environment/Gates/*`：11 列横向非交叉分叉羊皮古卷星图（二阶弹簧微交互 + 立体朱砂火漆印章 + 纸面右键手绘路线 + 上下游聚焦隔离 + 6.5 FPS 沸腾引导圈）；**9 座房型专属色彩 32-bit 法线哥特破土大门（四拍震屏破土 + 实时 `PointLight2D` 泼光 + 原生 1× 实体彩绘 3 帧门扉幻象）已正式定版！** |
+| **32-bit 敌人美术与动画（★ 明日重点替换重绘！）** | 待换血 | `Scripts/Enemy/EnemyController.cs` + `Assets/Sprites/Enemies/`（8 张早期 32-bit 精灵表，工具 `Tools/build_enemies_cc0.py` & `Tools/build_brute_boss.py`）：当前含焦炭骸骨 (`zombie_melee`)、灰烬提灯灵 (`skeleton_ranged`)、地狱冥犬 (`hell_hound`)、熔炉屠夫 (`brute_boss`) 与余烬魂爆死亡 (`enemy_death_5f`)；**王明确反馈现有初版怪物美术已不太契合升级后的暗黑哥特画风，已列为明日新窗口首要重制任务！** |
+| **20 通道真枪音频、暴击与场景化星辰声景** | 95% | `Scripts/Utils/SfxFactory.cs` + `Scripts/Autoloads/AudioManager.cs` + `Assets/Audio/Sfx/`（42 条 16-bit 44.1kHz PCM WAV）：夕娜精制 USP-S/M4A1/M9/爆头 Dink/暴击/换弹/翻滚 + **新增 Act I 命运星图 10 条场景化音色**（暗黑弗里吉亚小调星辰钟磬 3 变体按列移调、精英血弦震颤、神谕圣堂古钟、展卷/收卷/落印、无缝循环深渊风鸣哀嚎声景、大门破土轰鸣，**获王高度好评！**） |
 | **打击感与离线烘焙 VFX** | 95% | `Scripts/Combat/{StageCamera,Projectile,FloatingText}.cs` + `Assets/Sprites/VFX/{knife_slash_fx,melee_crit_fx}.res`：M9 刀暴击 **50ms 卡肉 + 白金放大刀光 + 28 帧白金星芒冲击环 + 定向猛震 + 怪物压扁 + 1.55× 超级击飞擦地尘烟 + 11 颗重力血珠火星 + 弹性大字 `斩 XX!`**；USP-S/M4A1 开枪**旋转抛壳弹跳彩蛋** + 枪械爆头触发**鎏金十字星芒与 6 颗放射火星环** |
 | **Windows 导出管线** | 100% | `export_presets.cfg`（Windows x86_64 Release，内嵌 `.pck` + 自包含 `.NET 8` 运行时，零依赖解压即玩）；全项目严格走 Godot 虚拟文件系统加载 |
 
@@ -61,7 +63,14 @@
    - **大臂/肩甲防分离铁律**：分层手臂挂点必须 100% 死锁躯干真实肩窝 `sh_pos`，禁止让包含金属肩甲的手臂做大位移或 `> ±2°` 的大幅甩动（否则实机会出现“手臂和身体分离”的诡异感）。
    - **近战/特技采用全身一体化精灵表**（如 `hero_slash_combo1_6f.png` / `hero_slash_combo2_6f.png`），进入全身动作时隐藏武器手臂层，配合 `Active / Cancellable Recovery` 黄金节奏与手绘硬边像素 Smear 涂抹帧。
    - **Pillow 多帧 GIF 预览铁律**：多帧动态 GIF 必须拼接全帧构建一张全局 128 色 `MEDIANCUT` 主调色板并关闭抖动（`dither=NONE, optimize=False`），杜绝逐帧 `ADAPTIVE` 调色板错位花屏！
-5. **编译与工具路径**：
+5. **自机与全兵种比例定标铁律（2026-12-12 实机终审永久锁定！）**：
+   - 在逻辑画布 `640×360`（庭院可走纵深 `212px`）下，所有 `96×96` 标准自机模板（脚底基线 `y=90`）统一锁定 **`DecoupledRigScale = 0.62f`**、**`DecoupledRigOffsetY = -26f`**（实机身高 **`~45px`**，占整屏 `~12.5%`），**除非特殊技能/形态机制需要变大，否则后续角色（剑士、槽位 3/4）一律严格沿用此尺寸，不得擅自放大！**
+   - 敌人按此标准同比锚定（焦炭骸骨 `0.95f ≈ 41px`、提灯灵 `0.80f ≈ 44px`、地狱冥犬 `0.76f`、关底熔炉屠夫 `0.83f ≈ 68px`），北拱门内高锁定 **`54px`**。
+6. **Godot 4.5 UI 与 MCP 核查避坑铁律（2026-12-13 血泪铭记！）**：
+   - 凡涉及不确定的 Godot 4.5 节点属性、Theme 项或 API 行为，**务必先调 `godot-toolkit_godot-docs` MCP（`godot_get_class` / `godot_get_symbol` / `godot_search`）查证后再编码**，绝不凭记忆瞎猜！
+   - `TextureRect` 动态加载高分辨率贴图时，**必须先设 `ExpandMode = IgnoreSize`（与 `StretchMode`），再赋 `Texture`，最后赋 `Position` 与 `Size`**（已收口为 `CreateSizedTextureRect` 安全模板），绝不能在对象初始化器里把 `Texture = ...` 写在 `ExpandMode` 之前，否则 Godot 会把 `Size` 强行撑爆成贴图原始像素尺寸！
+   - 电影级柔和字影严禁滥用 `shadow_outline_size > 0`（Godot 4 里它会画出粗黑硬轮廓描边而非模糊发光）。
+7. **编译与工具路径**：
    - Godot 4.5.1 Mono：`D:\Godot\Godot_v4.5.1-stable_mono_win64\Godot_v4.5.1-stable_mono_win64_console.exe`（已装 `4.5.1.stable.mono` 官方导出模板）
    - Python（含 PIL / NumPy / SciPy）：`E:\ComfyUI_windows_portable\python_embeded\python.exe`
    - FFmpeg：`C:\Users\ffmpeg-8.1.1-essentials_build\bin\ffmpeg.exe`
@@ -78,14 +87,23 @@
 - [x] **主菜单 (`TitleScreenUi.cs`) 广角《神曲》油画底图 + 2.5D 微动态 + 两段式点击归位**：
   - 已新建光辉系专属古典油画风景工作流 `EmberDown_IL_油画风景.json`（`WAI-Nsfw-Illustrious-17` + `ill\画风\oil.safetensors` + `DramaticLightingSlider` + `dpmpp_2m/karras` + `RealESRGAN_x2plus` 超分），并给 `EmberDown_Anima_正式版.json` 加装局内 `?` 奇遇插图 LoRA 槽 `anima-base-1-flat-color-v3.safetensors`（默认 BYPASS）；
   - 已定稿并全屏实装 4A 广角云海圣堂油画 `poster_title.png` + `DepthAnythingV2` 深度图 `poster_title_depth.png` + RGB 动效遮罩 `poster_title_mask.png`，跑通原生 GPU 2.5D 鼠标景深视差、双相火云/云海流动、十字圣光呼吸、熔岩明灭及两段式点击归位状态机。
-- [ ] **【高优美术专项】Act I 地图地板彻底重置（替换劣质紫砖）**：
-  - 现状痛点：`Assets/Sprites/Environment/Cemetery/road_25d_tile.png` 系早期代码生成的纯紫矩形+噪点砖，且原高仅 `188px` 在 `228px` 宽庭院中竖向平铺导致底部 `40px` 透视穿帮；
-  - 重置方向：改用真正的 32-bit 手绘暗黑墓园石板地表组合块 + 裂纹/青苔/残碑/血阵随机变体 + 墙根柔和暗角过渡。
+- [x] **【高优美术专项】Act I 地图地板彻底重置 & 角色/门体比例定标（2026-12-12 实机验收定版！）**：
+  - 全套重制为 **Style B1 精雕玄武石板体系**（[build_cemetery_road.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_cemetery_road.py) + [CemeteryEnvironment.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/CemeteryEnvironment.cs)）：`512×232` 水平无缝大石板（阶梯岩层剥落、横向沉积肌理、阴刻残框、崩裂纹、碎石崩坑，彻底消除底部 `40px` 透视穿帮）+ 无损像素法线贴图 `road_25d_normal.png`（`CanvasTexture` 联动 4 盏摇曳 `PointLight2D` 火盆实时立体打光）；
+  - 周边建筑同步换血：同色板重绘北缘矮石墙/石柱/尖矛铁围栏 `iron_fence_tile.png`、32-bit 阶梯砌石左右侧壁 `side_wall_tile.png`（彻底消灭 `ColorRect` 侧墙）、`36×14` 双层玄武石火盆基座 `brazier_stand.png`（精准承接 `brazier_flame.res` 原生三脚铁火盆）、4 种房间种子随机地表贴花（`floor_decal_0..3.png`），并对齐四向门框玄武石色且把北拱门内高拔高至 **`54px`**；
+  - 全局实体比例定标（方案一实机终审）：主角微缩至 `0.62`（`~45px`）+ 全兵种同比 `×0.83`，同步校准枪口/抛壳/刀光/血条/火球/受击框，永久写入架构铁律供后续角色复用。
 - [ ] **【后期氛围专项】枪口动态瞬光 + 持久战场留痕 + Foley 拟音**：
   - 开枪 `0.05s` `PointLight2D` 暖光照明、当前房内持久留存弹壳/血迹/爆痕、踏步碎石与弹壳叮当拟音 + 轻度古墓石室混响。
-- [ ] **【后期专项】全游戏 UI 视觉重做 + 专属艺术 Logo 设计（去 AI 线条感！）**：
-  - 专门设计独立的 **EmberDown 艺术标题 Logo**，替换当前纯文字临时标题；
-  - 系统性重做主菜单与局内全部 UI 组件（彻底去除程序/AI 极简线条风，升级为定制手绘/哥特雕纹质感控件与按钮）；
+- [x] **【前端去 AI 味 · 阶段一完成】专属艺术 Logo + 黑屏冷开场 + 左翼画卷主菜单与古典墨染设置抽屉（2026-12-13 实机定版！）**：
+  - [build_title_ui_assets.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_title_ui_assets.py) 锻造纯英文 3D 金属凿刻艺术 Logo `emberdown_logo.png`（贯通十字圣剑与残破玫瑰双环，无中文副标）、冷开场圣徽 `cold_open_emblem.png`、羽化暗金选中光带、鎏金菱锋星芒游标、无圆角墨染设置底幕与轻量 `142KB` 思源宋体 `NotoSerifSC-UI.ttf`；
+  - [TitleScreenUi.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/TitleScreenUi.cs) & [GothicUiTheme.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/GothicUiTheme.cs) 实装 1.85s 纯黑零文字圣徽冷开场、方案 B 左翼画卷稳重展开态（彻底告别 PPT 飞字、`◆/—/·` 键盘符号、粗黑描边与圆角原生滑块卡片）以及可拖拽定制锻铁菱形滑块 + 窗口/全屏双选开关。
+- [x] **【前端去 AI 味 · 阶段二完成】全前端 UI 视觉语言统一升级（2026-12-13 实机启动验证，0 警告 0 错误！）**：
+  - 新增资产生产脚本 [Tools/build_gothic_ui_assets.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_gothic_ui_assets.py)，产出 14 张 2x~4x 精绘哥特 UI 资产至 `Assets/Sprites/UI/Gothic/`（`dossier_veil_left.png`、`modal_veil_panel.png`、`ornament_divider_center/left.png`、`icon_hp_drop.png`、`slot_frame_idle/selected.png`、`btn_plaque_{normal,hover,pressed,ember,disabled}.png`、`hud_vignette_hurt.png`、`boss_bar_backdrop.png`），并自动扫描全项目 `Scripts/**/*.cs` 将 [NotoSerifSC-UI.ttf](file:///d:/Godot/GodotProject/EmberDown/Assets/Fonts/NotoSerifSC-UI.ttf) 扩充为 **1,441 字全覆盖（605.5 KB）**，彻底消灭中文字体混排回退；
+  - [GothicUiTheme.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/GothicUiTheme.cs)：补全 `CreateSizedTextureRect`、`CreateOrnamentIcon`、`MakeStretchedTextureBox`、`PanelModalVeil`、`PanelObsidianFrame`、`PanelSlotFrame`、`CreateCenterDivider`，修复 `CreatePixelIcon` 构造顺序，并将全站 `CreateGothicButton` 升级为 4 态哑光曜石精雕铭牌按钮（零粗黑描边）；保留 `StyleLabel` 专供世界空间浮字（伤害/前摇/脚下弹药）；
+  - [CharacterSelectUi.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/CharacterSelectUi.cs)：移除半透明圆角方框、`♥/◆/‹/▸` 字符与硬描边，改用左翼无缝羽化墨纱 `dossier_veil_left.png` + 无框雕版宋体档案 + 哥特红晶微标 + 三武装曜石微盘；底部 4 枚锻铁护角鎏金槽位与右下齐平「启程」铭牌共享视觉地平线；
+  - [PauseOverlay.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/PauseOverlay.cs)：淘汰原生 `HSlider` 与圆角紫框，改为与主菜单完全同源的古典墨染羽化底幕 + 定制锻铁菱形可拖拽音量滑块 + 窗口/全屏双选 + 精雕曜石按钮；
+  - [DungeonChoiceModal.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/DungeonChoiceModal.cs)、[CombatHud.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/CombatHud.cs)、[DungeonMinimapHud.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/DungeonMinimapHud.cs)：全站清除 `CornerRadius` 圆角方框与 `◆/●/▸` 符号，进房横幅升级为羽化柔雾+双侧圣金光针，受击红边从 5px 硬框改为径向暗赤血晕 `hud_vignette_hurt.png`，Boss 血条升级为魂系底部浮空雾托极简条。
+- [ ] **【美术与音频待续】选人定档图换血（待物色合适手绘 LoRA）+ 主菜单合成器 BGM**：
+  - 选人界面海报（`poster_ash.png` / `poster_swordsman.png`）待物色更契合的手绘画风 LoRA 后重绘替换（详见第 5.5 节 2026-12-13 抽卡复盘）；
   - 接入王亲手用合成器制作的主菜单 BGM（`Assets/Audio/Music/title_bgm.ogg/.wav/.mp3`）。
 
 ### Phase 1 · Act I 地狱肉鸽完整闭环（下一阶段核心主线！详见 `DESIGN_ACT1_DUNGEON.md`）
@@ -186,20 +204,110 @@
    - 奔跑手臂严禁脱离肩窝大幅晃动（大臂必须稳死锁肩窝，摆幅 `<= ±1.5°`）；
    - 脚底尘土务必克制（每半步 `1–2` 粒小细尘渐隐即可，切忌高频大白烟团）。
 
-### 5.3 已知小瑕疵备忘（极易顺手修）
-1. **数值平衡待修**：`M4ExplosiveMag`（[RelicRuntime.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/RelicRuntime.cs) 每 6 发 M4A1 触发 `56px` / `4` 伤害 AOE）在当前 `6~10 HP` 小数值体系下严重超模（王评价“必须砍进下水道”），需与王敲定削弱数值（建议每 8 发、`2` 点 AOE 伤害、`44px` 半径）并同步更新 [RelicData.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Data/RelicData.cs) 描述文本。
-2. **唯一启动黄字提示**：`StageCamera.cs` 当前把 `ProcessCallback = Camera2DProcessCallback.Physics;` 写在 `_Ready()` 里，比 `AddChild()` 晚一拍，日志仍会打一条无害警告 `Camera2D overridden to physics process mode`；移入无参构造函数 `public StageCamera()` 即可实现真正 100% 纯白净日志。
+### 5.3 已知小瑕疵、核心玩法与地图设计深度复盘备忘（★ 留待新窗口静心深聊破局！）
+1. **核心玩法「爽感与游戏特色」深度困惑备忘（2026-12-12 实机复盘记录）**：
+   - **现状体感痛点**：虽然 Act I 流程闭环已跑通，但目前仍感觉「打不明白、打不舒服、没有独特游戏特色、单纯为了清完这波怪而刷」。
+   - **已初步定位的 4 大病根**：① 2.5D 纵深 `212px` 配纯水平 `0°` 射击存在对轴折磨；② 庭院房间全为空地，缺乏障碍物/掩体/可打爆油桶/陷阱等场景战术互动；③ 枪、刀、闪避三键各打各的，尚未立起《EmberDown》独有的核心爽感主轴（如「枪挂余烬印记 → 快刀一刀殉爆回弹刷滚」、或「刀劈火球/极限弹反处决」、或「360° 自由瞄准 + 场景破坏连锁」）；④ 怪物仅有 3 种基础追击消耗品，缺少自爆连锁怪/破盾重甲兵/召唤祭司等爽点靶子，且开局前几房成长偏平。
+2. **地图设计单调感初步诊断（2026-12-13 聊天备忘，暂不动工）**：
+   - **3 大根因**：① 所有房间清一色完全相同的平底空矩形操场（缺掩体/裂谷/可破坏墓碑/炸药火盆等 6~8 套房间地形骨架模板）；② 横版 2.5D 视差舞台套俯视角四向进门存在轻微空间割裂感（北面是远山天空、南面是屏幕底边，四向切房容易像在复制粘贴的方格间传送）；③ 宝箱/篝火/商店/奇遇等功能房目前都在同一露天墓道内，未与战斗庭院拉开空间尺度与明暗气场（后续可考虑长廊 `1.5~2` 屏卷轴拉扯 vs 紧凑单屏决斗 vs 狭小室内祭坛/礼拜堂的松紧节奏）。
+   - **后续策略**：等王精力充沛想聊设计时，用一次轻松聚焦的讨论把「核心爽感钩子 + 地图空间节奏」一起定调，再铺开新怪/新角色/后两章。
+3. **数值平衡待修（王指定后期统一调）**：`M4ExplosiveMag`（[RelicRuntime.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/RelicRuntime.cs)）在当前小数值下严重超模，待后期统一平衡时削弱并同步 [RelicData.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Data/RelicData.cs)。
+4. **唯一启动黄字提示**：`StageCamera.cs` 把 `ProcessCallback = Camera2DProcessCallback.Physics;` 移入无参构造函数 `public StageCamera()` 即可消掉日志黄字。
 
-### 5.4 明日新窗口推荐优先顺序（可直接开干！）
-1. **P0（10 分钟快手开胃）**：削弱 `M4ExplosiveMag` + 顺手修掉 `StageCamera` 构造函数警告。
-2. **P1（核心视觉大头 · 王明确点名提上日程！）**：**Act I 古墓庭院地板彻底重置**
-   - 彻底替换劣质程序紫砖 [road_25d_tile.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/Environment/Cemetery/road_25d_tile.png)（原高 `188px` 竖向平铺进 `228px` 庭院导致底部 `40px` 透视穿帮）并升级 [CemeteryEnvironment.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Combat/CemeteryEnvironment.cs) 地板渲染：改用真正的 32-bit 暗黑哥特石板庭院地表（石板错缝、裂缝、青苔、随机种子装饰碎石/地砖变体、四壁边缘柔和暗角过渡，零透视折返接缝！）。
-3. **P2（角色内容大迈进 · 直接复用今日定版动作管线！）**：**Phase 2 第二可玩角色「剑士 (Swordsman)」实装**
-   - 直接复用 `extract_fbx_pose2d.py` + `build_hero_v3.py` 管线与 `PlayerController` 的 `Start/Loop/Skid` + `Active/Recovery` 状态机，基于已定妆母版 `Tools/raw_cache/raw_swordsman.png` 制作剑士奔跑、三段长剑连斩（自带星银 Smear）、投刃、居合斩、疾影滑步与专属篝火改造。
-4. **P3（中后期抛光池 · 王已明确延后，勿抢跑）**：
-   - 氛围与听觉 pass（枪口 `PointLight2D` 瞬光、房内持久弹壳/血迹、脚步/弹壳拟音与石室混响）；
-   - 《神曲》神谕奇遇卡片（`flat-color-v3` 扁平宗教插画 + 短诗）；
-   - 专属艺术标题 Logo、全套去 AI 线条手工哥特 UI 重制、接入王的合成器 `title_bgm`。
+### 5.4 2026-12-13 凌晨收工详尽交接账本（明日新窗口开局必读！）
+
+> **本地仓库状态（未推送 GitHub）**：当前本地 `v0.1.3-dev` 包含两轮重磅增量——**① Act I Style B1 玄武石板与法线火光 + 全局 0.62 比例定标**、**② 全前端去 AI 味阶段一 + 阶段二（冷开场 / 主菜单 / 选人 / 暂停 / 弹窗 / HUD / 小地图全部落地）**。全项目已 `--import` 并通过 `dotnet build`（**0 警告 0 错误**），王明确今晚暂不 `git push`，等后续满意节点再统一提交推送。
+> 本轮本地修改/新增文件清单：
+> - 场景与比例：`Tools/build_cemetery_road.py`、`Assets/Sprites/Environment/Cemetery/{road_25d_tile,road_25d_normal,iron_fence_tile,side_wall_tile,brazier_stand,lock_gate,floor_decal_0..3}.png`、`Scripts/Combat/{CemeteryEnvironment,Projectile,RelicRuntime}.cs`、`Scripts/Dungeon/RoomDoor.cs`、`Scripts/Player/PlayerController.cs`、`Scripts/Enemy/EnemyController.cs`
+> - 全前端去 AI 味 UI：`Tools/{build_title_ui_assets,build_gothic_ui_assets}.py`、`Assets/Fonts/NotoSerifSC-UI.ttf`（1,441 字）、`Assets/Sprites/UI/Title/*`、`Assets/Sprites/UI/Gothic/*`、`Scripts/UI/{GothicUiTheme,TitleScreenUi,CharacterSelectUi,PauseOverlay,DungeonChoiceModal,CombatHud,DungeonMinimapHud}.cs`
+
+#### 选人界面定档图 ComfyUI 5 炉探索复盘（未覆盖项目内正式海报，产出全留档于 `E:\ComfyUI_windows_portable\ComfyUI\output\emberdown\`）
+王反馈自敲定油画风主菜单 [poster_title.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/UI/Posters/poster_title.png) 后，早期 `Anima + 748cm_Paint` 跑出的 `poster_ash.png` / `poster_swordsman.png` 越看越违和。今晚在 ComfyUI（`http://127.0.0.1:8188/`，所有原工作流 `.json` 均未覆盖修改）完成了 5 炉风格探索，关键结论与避坑经验如下（新窗口直接复用，绝不重复踩坑）：
+1. **查明主菜单油画原配方**：[poster_title.png](file:///d:/Godot/GodotProject/EmberDown/Assets/Sprites/UI/Posters/poster_title.png) 出自 `EmberDown_IL_油画风景.json`（`WAI-Nsfw-Illustrious-17` + `ill\画风\oil.safetensors` 触发词 `0ilstyle` + `DramaticLightingSlider 0.40` + `Detail_Tweaker 0.25` + `RealESRGAN_x2plus` 超分至 `1954×1116`）。
+2. **第 1~2 炉（全古典油画 `EmberDown_IL_油画风景`, `oil=1.05`）**：
+   - 留档：`ash_oil_poster_00001_.png`、`ash_oil_b2_poster_00001_/00002_.png`、`swordsman_oil_b2_poster_00001_/00002_.png`；
+   - 评价：画风与主菜单 100% 同源，但人物斗篷/披风过于宽大厚重（且 `Illustrious` 画人物偏向西洋古典/欧美感）。
+3. **第 3 炉（纯黑底极简图鉴 `EmberDown_Anima_正式版` + `Flat Color v3 @ 0.90`）**：
+   - 留档：`ash_flat_v3_00001_.png`、`swordsman_flat_v3_00001_.png`；
+   - 评价：砍掉大斗篷后剪影极利落，右侧三分构图极干净，但纯黑背景整体偏保守。
+4. **第 4 炉（哥特大背景 × `Flat Color v3 @ 0.78`）**：
+   - 留档：**`ash_hybrid_v1_00001_.png`**（种子 `809214942991023 / 972246976460629`）、`swordsman_hybrid_v1_00001_.png`（额外灰烬）、`swordsman_hybrid_v1_00002_.png`（剑士）；
+   - **王的精准反馈与破案根因**：
+     - 认可 **`ash_hybrid_v1_00001_.png`** 的整体方向，特别喜欢**暗红飘巾的画风质感**与左侧燃烧哥特教堂大背景；
+     - 扣分点在于**人物边缘黑线勾勒太重**、且剑士带出明显欧美漫画风；
+     - **已查明精确原因**：第 4 炉漏写了 `Flat Color v3` 官方双触发词中的 **`no lineart`**（负向也没写 `lineart, black outlines`），且误加了 **`Hades and Slay the Spire art style, bold graphic`** 导致《哈迪斯》式粗黑美漫勾边！同时实验验证：把纯黑底平面人物直接硬抠叠加到真油画背景会产生明显“贴纸感”。
+5. **第 5 炉（日系回归 `kanzarin 0.55 + Flat Color v3 0.72 + 手部修复 0.35`）**：
+   - 留档：`swordsman_anime_flat_00001_/00002_.png`；
+   - 评价：日式二次元味道、握刀手势与幽青哥特教堂构图回来了，但误写 `petite` 配 `kanzarin` 把**剑士大姐姐画成了小萝莉**（笑）。
+6. **后续选人定档图明确方向（暂缓，等找到合适手绘 LoRA 再开抽）**：
+   - 物色一个**更有实体手绘/水粉/厚涂笔触、不粗黑勾边、且保住日系成熟美感**的画风 LoRA；
+   - 提示词锁定规则：① 必写 `no lineart, lineless, soft painted edges` + 负向封杀 `lineart, black outlines, thick outlines, western comics, Hades`；② 保留第 4 炉的**右侧三分位 + 左侧哥特圣堂/云海大景 + 飘逸围巾 + 严禁大斗篷**；③ 剑士大姐姐严格锁定 **`tall mature woman, adult proportions, slender long body`**，**永久禁止写入 `petite`**！
+
+### 5.5 2026-12-13 晚收工详尽交接账本（明日压缩/新窗口开局必读！）
+
+> **本地仓库状态（`v0.1.4-dev`，未推送 GitHub）**：已在 `v0.1.3-dev` 基础上新增全套「路线 B 羊皮古卷横向命运星图 + 场景化星辰音效 + 破土升起大门 + 神谕圣堂」，全项目已刷新 `NotoSerifSC-UI.ttf`（**1,543 字 / 645.3 KB**）、完成 Godot `--import`、`dotnet build`（**0 警告 0 错误**）与实机 1280×720 渲染验证（`errors: []`）。
+
+#### 本晚核心突破与审美血泪教训（务必牢记！）
+1. **地图模式正式转向「《杀戮尖塔》横向路线博弈 + 破土大门」**：
+   - 彻底告别原先 `5×5` 空矩形来回跑图，改为 **11 列横向水平展开**（**众生平等，地狱/人间/天堂无上下尊卑**）→ 战斗完/搜刮完自动展卷选路 → 选定落印后**专属哥特大门从地底震屏破土升起**，大幅降低多张大地图制作负担、同时把仪式感与博弈爽感拉满。
+2. **美术路线 3 轮迭代复盘（70 分 → 90 分关键一跃！）**：
+   - **v1（暗画 × 塑料圆牌糖果色矢量图标，70 分）**：被王一针见血指出“很 AI、像占位符，且把《万魔殿》单纯当成了背景壁纸”；
+   - **v2（暗画 × `Qwen-Image 2.1` GPU 手绘暗古铜金属纹章 + 提灯 Shader）**：单看纹章很精致，但**暗古铜图标落到暗古铜《万魔殿》上导致图底对比度崩塌**，且写实 AI 金属小图缩到 `28px` 反而显网游低级；
+   - **v3 定调（路线 B · 90 分认证！）**：采用 **`Tools/build_starmap_parchment_v3.py`** —— 将百年公版 **John Martin《万魔殿》+ Gustave Doré《暴风中的受难灵魂》** 转为 **16 世纪暖褐铜版蚀刻水印** 柔和印入**泛黄焦边羊皮古卷**，前景采用**自研沾水羽笔引擎绘出的纯黑粗犷手绘涂鸦图标**（零 AI 金属反光！仅在精英/血月/Boss 点睛朱砂红、宝箱/神谕/篝火轻染古金水彩）+ **手绘黑墨断续虚线 & 朱砂红墨已行血径 & 0°→360° 鲜红落印**！图底对比度核爆级鲜明，独立游戏高级作者味拉满！
+3. **音频大获好评（永久保留核心配方！）**：
+   - **`Tools/build_starmap_audio.py`** 合成 10 条 44.1kHz WAV 并全部登记进 [SfxFactory.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Utils/SfxFactory.cs) + [AudioManager.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Autoloads/AudioManager.cs)（`PlaySfxPitched` / `StartAmbientLoop` / `StopAmbientLoop`）：王非常喜欢选取不同地图时的分幕音色与小调星音，未来 Act II 炼狱 / Act III 天堂严格沿用此分幕音频主题架构扩展！
+
+#### 本晚新增 / 修改核心文件清单
+- 资产与工具：`Tools/build_starmap_parchment_v3.py`（当前现役路线 B 羊皮卷+沾水羽笔涂鸦管线）、`Tools/build_starmap_audio.py`、`Tools/build_starmap_assets.py`（v1 留档）、`Tools/build_starmap_crests_comfy.py`（v2 Qwen GPU 实验留档）、`Assets/Sprites/UI/StarMap/*`、`Assets/Audio/Sfx/{starmap_*,door_rise}.wav`、`Assets/Fonts/NotoSerifSC-UI.ttf`（1,543 字）。
+- 代码：`Scripts/Dungeon/{ActMapGraph,ActMapGenerator,DungeonTypes,RoomDoor,DungeonSessionController}.cs`、`Scripts/UI/{ActStarMapUi,DungeonChoiceModal,CombatHud,PauseOverlay}.cs`、`Scripts/Utils/SfxFactory.cs`、`Scripts/Autoloads/AudioManager.cs`。
+
+### 5.6 2026-12-14 晚收工定版总账（`v0.1.5` 小版本 · 已提交推送 GitHub）
+
+> **全量校验状态**：全部新星图、9 座彩绘哥特大门纹理与字体均已 Godot `--import`、`NotoSerifSC-UI.ttf` 已刷新至 **1,573 字（657.0 KB）**、`dotnet build` **0 警告 0 错误**、实机 Vulkan 全 9 门同屏渲染 `errors: []`；本地 ComfyUI 已关闭，显存全额释放；**破土大门视觉与动效问题今日圆满收官！**
+
+#### ① 命运星图 2026 前沿手绘触感升级（[ActStarMapUi.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/ActStarMapUi.cs) + [ActMapGraph.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/ActMapGraph.cs) + [build_starmap_parchment_v3.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_starmap_parchment_v3.py)）
+- **二阶弹簧微交互引擎（`Spring1D` / `Spring2D`）**：
+  - `0.26s` 从左至右水波显墨展开（全程 0 延迟可抢点）；
+  - 悬停节点离纸弹簧抬升 + 光标朝向微倾 + 纸底炭褐柔影；
+  - 磁吸弹簧**焦边浅羊皮便笺浮卡**（`parchment_tooltip_card.png`）跨节点惯性微倾丝滑滑移；
+  - 上下游全链路聚焦隔离（`ActMapGraph.GetConnectingNodes`）：悬停任意远期节点同步照亮上游必经路与下游子树。
+- **100% 纸面原生去 AI 味**：
+  - 右下角黑蓝按钮替换为 **立体熔蜡朱砂火漆印章**（`wax_seal_close.png` / `wax_seal_close_hover.png`，王反馈“浮雕感出来了！”）；
+  - 补全 **6.5 FPS 沸腾手绘引导圈（Boiling Line）**、**已踏破朱砂红叉**（`node_cleared_mark.png`）、落印纸纤维洇墨涟漪、左下 16 世纪铜版风玫瑰、罗马数字 `I ~ XI` 步数刻度。
+- **2026《杀戮尖塔 2》同款「纸面右键手绘规划路线」**：
+  - 按住右键可在羊皮卷上以速度压感自由画线（同幕自动记忆），`[C]` 切朱砂红墨/铁胆黑墨，双击右键/中键/「拭去笔迹」（`quill_icon.png`）一键清空。
+- **已记账待细调小项**：① 星图字体选型后续需斟酌替换；② 右键手绘宽墨晕处有轻微圆点叠加感，后续改为纯平滑连续墨带。
+
+#### ② 9 座破土升起哥特大门 · 专属色彩 32-bit 建筑 + 四拍破土演出 + 高清 Q 版门扉幻象（[build_gothic_gates.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_gothic_gates.py) + [bake_chosen_portal_doodles.py](file:///d:/Godot/GodotProject/EmberDown/Tools/bake_chosen_portal_doodles.py) + [RoomDoor.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/RoomDoor.cs)）
+- **9 房型专属色彩建筑与像素法线贴图（王评 95 分底子！）**：
+  - 全部 9 座大门（`Assets/Sprites/Environment/Gates/gate_{kind}{,_normal,_emissive,_portal_mask}.png`）均采用纯正哥特双心尖拱 + 深黑拱心石雕图腾 + 32-bit `CanvasTexture` 实时法线打光；
+  - 打破全员黑铁，按房型定制专属材质色板：**篝火（暖金明亮砂岩+双火盆）**、**精英（深凝血红曜石+荆棘双角恶鬼）**、**神谕（苍白象牙大理石+金缮圣纹）**、**Boss（万魔殿焦黑双塔+熔岩裂脉）**、**黑市（孔雀青铜+幽青悬灯）**、**宝箱（鎏金古石）**、**血月（暗酒红玄武）**、**奇遇（幽紫晶岩）**、**战斗（冷玄武银铁）**。
+- **双层破土裂岩 + 四拍电影级破土动效（`~1.38s`）**：
+  - `gate_fissure_back.png` + 主题色 `gate_fissure_glow.png` + 前层翘起碎石唇 `gate_fissure_front_lip.png`（带法线）真实夹住门脚；
+  - Beat 0 地裂渗光与碎石抖跳 → Beat 1 三段重石磨蚀顿挫顶升 + `X` 轴高频微颤 + 弹跳玄武碎石/遮缝尘烟/星火三层粒子 → Beat 2 过冲重锚砸地落锁 + 重震屏 + 左右贴地冲击尘波 → Beat 3 铭文爆亮、异界门幕从中缝撕开、门前专属 **`PointLight2D`** 实时泼光洗亮门前法线玄武石板！
+- **门扉活体手绘简笔画幻象（★ 王提议冲 100 分的独家灵魂设计！）**：
+  - 完整保留饱满浓郁的红/金/苍白/幽青发光涡流门幕底色，并在其上叠加 3 帧动态黑墨手绘幻象；
+  - 针对王挑出的 5 座重点门先经 A/B/C/D 翻牌锁定构图参考（归档于 `Tools/raw_cache/chosen_portal_doodles/`），随后采纳王实机审片的两条决定性美术铁律——**① 拒绝 3× 高清贴纸感（Mixel），全部回归原生 1× 32-bit 像素网格；② 告别透底镂空线稿，全员采用与王最满意的精英门同款的「32-bit 实体上色 + 铁胆黑墨收边 + 主题柔光外晕」**，由星喵直接在 [build_gothic_gates.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_gothic_gates.py)（新增 `paint_poly` / `paint_ellipse` / `paint_line` / `fg` 点睛彩绘层）中为全部 9 门完成高反差暗黑哥特实色涂装：
+    - **精英门 (`Elite`)**：王满分标杆（100% 保持原样）——纯黑弯月大角火焰剪影 + 炽白斜挑邪眼与锯齿狂笑；
+    - **篝火门 (`Campfire`)**：古典圣母深靛蓝头纱（与暖橙门幕互补高反差）+ 暖瓷柔肤微笑 + 纤细星冠光环 + 象牙滴蜡圣烛；
+    - **神谕门 (`Oracle`)**：霜白银影四翼天使羽翼 + 珍珠白杏仁圣瞳 + 皇家蓝宝石虹膜 + 蓝晶星饰；
+    - **黑市门 (`Shop`)**：丝绒暗紫大尖顶兜帽 + 软萌暖肤金瞳眨眼 + 暖棕革红绳大钱袋与黄金古币；
+    - **普通战斗 (`Combat`)**：寒钢古金红柄交叉双宽剑 + 暖象牙实色裂纹骷髅 + 纯黑桃心左眼窝 & 圆右眼窝；
+    - **血月 (`BloodTide`)** 苍白实心弯月+鲜红血泪+焦黑鬼手 / **宝箱 (`Treasure`)** 深红木鎏金箍+白羽翼 / **奇遇 (`Event`)** 月白哭脸×曜黑金笑双面假面+古金问号 / **Boss (`Boss`)** 焦黑熔炉铁盔+熔金尖冠+三道黑铁炉栅喷火！
+  - 全部 9 座门均已由 [build_gothic_gates.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_gothic_gates.py) 统一产出原生 `1×` 彩绘 3 帧精灵表，实机 Vulkan 三组全 9 门同屏校验（`Campfire/Elite/Oracle`、`Combat/Shop/BloodTide`、`Treasure/Event/Boss`）全部清晰扎实、零错误！
+
+### 5.7 明日新窗口开局精准待办（2026-12-15 必读交接！）
+1. **【明日核心优先级 ①】详细规划刷怪规则与地图密度/节奏平衡**（`ActMapGenerator.cs` + `DungeonSessionController.cs`）：
+   - 细化单幕总列数、地图节点密度与前/中/后三段发育-喘息-博弈结构（前段稳健发育配比、中期必经圣棺与三圣印、后段神谕圣堂与刺激双精英门权重 + 防坐牢保底）；
+   - 同步规划单房刷怪轨道密度、波次节奏、血月/精英/普通房区分度与金币/数值成长曲线。
+2. **【明日核心优先级 ②】怪物美术全面替换与风格统一重制**（`Assets/Sprites/Enemies/` + `Scripts/Enemy/EnemyController.cs`）：
+   - **现状痛点**：王明确反馈现有初版怪物美术（`zombie_melee` / `skeleton_ranged` / `hell_hound` / `brute_boss`）已不太契合升级定型的 32-bit 暗黑哥特画风（Style B1 法线石板 + 精雕哥特大门 + Ash v3.1）；
+   - **美术铁律复用**：严格保持与自机 Ash（`0.62` 比例定标）和破土大门 100% 同频的 **原生 1× 32-bit 实体上色 + 铁胆黑墨收边 + 高辨识剪影**（拒绝 mixel 贴纸感与廉价素材拼凑），明日先和王对齐新怪物阵容/风格再动工。
+3. **【顺手抛光小项】**：星图字体斟酌、右键画线宽墨晕圆点平滑化、`StageCamera.cs` 把 `ProcessCallback = Physics` 移入构造函数消除唯一启动黄字。
+4. **【后续主线队列】**：
+   - 核心玩法「爽感钩子」（5.3 节 4 大战斗痛点）与房间地形互动（掩体/炸药火盆）；
+   - 选人立绘换血（待合适手绘 LoRA，严格沿用 5.4 节避坑配方）；
+   - Phase 2「剑士」实机可玩化 + 后期收口池（`M4ExplosiveMag` 平衡、合成器 `title_bgm`、Act II/III）。
 
 ---
 
