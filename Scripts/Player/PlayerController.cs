@@ -1755,6 +1755,32 @@ public partial class PlayerController : CharacterBody2D
             FloatingText.Spawn(CombatRoot, GlobalPosition + new Vector2(0, -30), $"-{damage}", new Color("#ff4d6d"), 12);
     }
 
+    /// <summary>
+    /// X 轴胸炮激光专属灼烧帧伤：0.22s 一次独立无敌间隔，翻滚/上下走位可脱离。
+    /// </summary>
+    public bool ReceiveBeamTick(int damage, Vector2 knockback)
+    {
+        if (IsDead || IsDodgeInvincible || _shieldGraceTimer > 0f || Health.IsInvincible)
+            return false;
+
+        if (Relics != null && Relics.OnPlayerIncomingDamage(this, ref damage, knockback))
+        {
+            _shieldGraceTimer = 0.55f;
+            return false;
+        }
+
+        if (!Health.TakeDamage(damage, knockback, invulnOverride: 0.22f))
+            return false;
+
+        _knockbackVel = knockback;
+        _hurtFlashTimer = 0.24f;
+        AudioManager.Instance?.PlaySfx("player_hurt", 0.05f, -5f);
+        Camera?.AddShake(3.2f);
+        if (CombatRoot != null)
+            FloatingText.Spawn(CombatRoot, GlobalPosition + new Vector2(0, -34), "灼烧!", new Color("#ff6b35"), 13);
+        return true;
+    }
+
     private void OnDamaged(int amount, Vector2 knockback) { }
 
     private void OnDied()

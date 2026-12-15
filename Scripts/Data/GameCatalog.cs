@@ -261,13 +261,13 @@ public static class GameCatalog
         var zombie = TryLoadOrDefault("res://Data/Enemies/zombie_melee.tres", new EnemyData
         {
             Id = "zombie_melee",
-            DisplayName = "焦炭骸骨",
+            DisplayName = "血墓剑骸",
             AiType = EnemyAiType.MeleeChase,
             BaseMaxHp = 10,
             BaseDamage = 1,
-            MoveSpeed = 58f,
-            AttackRange = 28f,
-            AttackCooldown = 1.15f,
+            MoveSpeed = 60f,
+            AttackRange = 38f,
+            AttackCooldown = 1.20f,
             CoinDropMin = 1,
             CoinDropMax = 2,
             HealthDropChance = 0.08f,
@@ -279,7 +279,7 @@ public static class GameCatalog
         var skeleton = TryLoadOrDefault("res://Data/Enemies/skeleton_ranged.tres", new EnemyData
         {
             Id = "skeleton_ranged",
-            DisplayName = "灰烬提灯灵",
+            DisplayName = "灰烬死灵",
             AiType = EnemyAiType.RangedKite,
             BaseMaxHp = 8,
             BaseDamage = 1,
@@ -298,31 +298,31 @@ public static class GameCatalog
         var boss = TryLoadOrDefault("res://Data/Enemies/brute_boss.tres", new EnemyData
         {
             Id = "brute_boss",
-            DisplayName = "熔炉屠夫",
-            AiType = EnemyAiType.EliteCharger,
-            BaseMaxHp = 80,
+            DisplayName = "守棺苦行王",
+            AiType = EnemyAiType.CoffinKingBoss,
+            BaseMaxHp = 110,
             BaseDamage = 1,
-            MoveSpeed = 54f,
-            AttackRange = 36f,
+            MoveSpeed = 52f,
+            AttackRange = 76f,
             AttackCooldown = 1.30f,
             CoinDropMin = 10,
             CoinDropMax = 14,
             HealthDropChance = 0.85f,
             AmmoDropChance = 0.90f,
             IsBoss = true,
-            VisualScale = 1.95f
+            VisualScale = 0.84f
         });
 
         var hound = TryLoadOrDefault("res://Data/Enemies/hell_hound.tres", new EnemyData
         {
             Id = "hell_hound",
-            DisplayName = "地狱冥犬",
+            DisplayName = "血月狂战魔",
             AiType = EnemyAiType.FastPouncer,
-            BaseMaxHp = 6,
+            BaseMaxHp = 8,
             BaseDamage = 1,
-            MoveSpeed = 94f,
-            AttackRange = 30f,
-            AttackCooldown = 1.05f,
+            MoveSpeed = 90f,
+            AttackRange = 46f,
+            AttackCooldown = 1.15f,
             CoinDropMin = 1,
             CoinDropMax = 2,
             HealthDropChance = 0.08f,
@@ -331,10 +331,67 @@ public static class GameCatalog
             VisualScale = 0.92f
         });
 
+        var bell = TryLoadOrDefault("res://Data/Enemies/bell_penitent.tres", new EnemyData
+        {
+            Id = "bell_penitent",
+            DisplayName = "吊钟苦刑徒",
+            AiType = EnemyAiType.BellGuard,
+            BaseMaxHp = 14,
+            BaseDamage = 2,
+            MoveSpeed = 44f,
+            AttackRange = 54f,
+            AttackCooldown = 1.65f,
+            CoinDropMin = 2,
+            CoinDropMax = 3,
+            HealthDropChance = 0.14f,
+            AmmoDropChance = 0.35f,
+            IsBoss = false,
+            VisualScale = 1.65f
+        });
+
+        var cage = TryLoadOrDefault("res://Data/Enemies/cinder_cage.tres", new EnemyData
+        {
+            Id = "cinder_cage",
+            DisplayName = "衔火殉道笼",
+            AiType = EnemyAiType.VolatileCage,
+            BaseMaxHp = 5,
+            BaseDamage = 1,
+            MoveSpeed = 82f,
+            AttackRange = 44f,
+            AttackCooldown = 1.30f,
+            CoinDropMin = 1,
+            CoinDropMax = 2,
+            HealthDropChance = 0.08f,
+            AmmoDropChance = 0.30f,
+            IsBoss = false,
+            VisualScale = 1.65f
+        });
+
+        var seraph = TryLoadOrDefault("res://Data/Enemies/flayer_seraph.tres", new EnemyData
+        {
+            Id = "flayer_seraph",
+            DisplayName = "千眼裂骸鞭魔",
+            AiType = EnemyAiType.WhipFlayer,
+            BaseMaxHp = 9,
+            BaseDamage = 1,
+            MoveSpeed = 56f,
+            AttackRange = 102f,
+            AttackCooldown = 1.85f,
+            CoinDropMin = 1,
+            CoinDropMax = 2,
+            HealthDropChance = 0.10f,
+            AmmoDropChance = 0.35f,
+            IsBoss = false,
+            VisualScale = 1.65f
+        });
+
         EnemyMap[zombie.Id] = zombie;
         EnemyMap[skeleton.Id] = skeleton;
         EnemyMap[hound.Id] = hound;
         EnemyMap[boss.Id] = boss;
+        EnemyMap[bell.Id] = bell;
+        EnemyMap[cage.Id] = cage;
+        EnemyMap[seraph.Id] = seraph;
     }
 
     private static WaveEntry Wave(string enemyId, int count, float interval = 0.65f, bool bothSides = true)

@@ -7,7 +7,11 @@ public enum EnemyAiType
     MeleeChase,
     RangedKite,
     EliteCharger,
-    FastPouncer
+    FastPouncer,
+    BellGuard,
+    VolatileCage,
+    WhipFlayer,
+    CoffinKingBoss
 }
 
 [GlobalClass]

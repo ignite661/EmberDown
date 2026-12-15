@@ -84,6 +84,8 @@ public partial class DungeonSessionController : Node2D
     private bool _transitioning;
     private float _doorGraceTimer;
     private float _autoOpenMapTimer = -1f;
+    private bool _bossVictoryPending;
+    private float _bossVictoryDelayTimer = -1f;
 
     private CanvasLayer _overlayLayer;
     private ColorRect _fadeRect;
@@ -101,12 +103,14 @@ public partial class DungeonSessionController : Node2D
         public Action OnInteract;
     }
 
-    public void StartNewRun(int? seed = null)
+    public void StartNewRun(int? seed = null, bool startAtBoss = false)
     {
         _runSeed = seed ?? (int)(DateTime.UtcNow.Ticks & 0x7FFFFFFF);
         CurrentSubFloor = 1;
         RunCoins = 0;
         TotalRunKills = 0;
+        _bossVictoryPending = false;
+        _bossVictoryDelayTimer = -1f;
 
         ActMap = ActMapGenerator.GenerateAct1(_runSeed);
         // 兼容旧字段引用（当前整幕以 ActMap 11 列横向星图为主驱动）
@@ -170,7 +174,36 @@ public partial class DungeonSessionController : Node2D
         _starMapUi.MapClosed += OnStarMapClosed;
         AddChild(_starMapUi);
 
-        EnterMapNode(ActMap.CurrentNode);
+        ActMapNode firstNode = ActMap.CurrentNode;
+        if (startAtBoss && ActMap != null)
+        {
+            ActMapNode bossNode = null;
+            foreach (var column in ActMap.Columns)
+            {
+                foreach (ActMapNode candidate in column)
+                {
+                    if (candidate != null && candidate.IsBossNode)
+                    {
+                        bossNode = candidate;
+                        break;
+                    }
+                }
+                if (bossNode != null) break;
+            }
+            if (bossNode == null && ActMap.NodeById.TryGetValue(ActMap.BossNodeId, out var fallbackBoss))
+                bossNode = fallbackBoss;
+            if (bossNode != null)
+            {
+                ActMap.CurrentNodeId = bossNode.Id;
+                ActMap.PendingNextNodeId = -1;
+                if (!ActMap.VisitedOrder.Contains(bossNode.Id))
+                    ActMap.VisitedOrder.Add(bossNode.Id);
+                firstNode = bossNode;
+            }
+            Player?.RefillAmmo(999);
+        }
+
+        EnterMapNode(firstNode);
     }
 
     private void AddRunCoins(int delta)
@@ -335,7 +368,7 @@ public partial class DungeonSessionController : Node2D
         if (!ActMap.VisitedOrder.Contains(node.Id))
             ActMap.VisitedOrder.Add(node.Id);
 
-        // 随横向推进列数平滑提升难度基准（Col 0 轻松热身 -> Col 10 关底熔炉屠夫）
+        // 随横向推进列数平滑提升难度基准（Col 0 轻松热身 -> Col 10 关底守棺苦行王）
         CurrentSubFloor = Math.Clamp(1 + node.Column / 2, 1, 5);
         Floor.FloorEnemyHpScale = node.Column switch
         {
@@ -488,6 +521,27 @@ public partial class DungeonSessionController : Node2D
                 Interval = 7.2f, IntervalDecay = 0.22f, MinInterval = 4.6f,
                 MinCount = 1, MaxCount = 2, ClusterRadius = 145f, NextSpawnAt = 12.5f
             });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "cinder_cage",
+                StartTime = 2.2f, EndTime = 32.0f,
+                Interval = 5.8f, IntervalDecay = 0.22f, MinInterval = 2.8f,
+                MinCount = 1, MaxCount = 2, ClusterRadius = 68f, NextSpawnAt = 2.2f
+            });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "bell_penitent",
+                StartTime = 5.8f, EndTime = 31.5f,
+                Interval = 9.5f, IntervalDecay = 0.25f, MinInterval = 6.2f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 64f, NextSpawnAt = 5.8f
+            });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "flayer_seraph",
+                StartTime = 9.2f, EndTime = 31.0f,
+                Interval = 8.8f, IntervalDecay = 0.22f, MinInterval = 5.4f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 118f, NextSpawnAt = 9.2f
+            });
 
             EmitSignal(SignalName.BannerMessage, "血月潮汐！坚守 34 秒并尽可能收割掠金！", 2.4f);
         }
@@ -498,24 +552,24 @@ public partial class DungeonSessionController : Node2D
             _maxConcurrentEnemies = 5;
             _tokenPool.Configure(maxMelee: 2, maxRanged: 1, meleeStagger: 0.32f, rangedStagger: 0.50f);
 
-            // 关底 Boss 熔炉屠夫居中隆重登场：前 6 秒纯粹 1v1 读招，之后穿插少量补给小怪
-            SpawnTelegraphedEnemy("brute_boss", new Vector2(_roomWidth * 0.68f, 232f), new Color("#ff2244"), asElite: false);
+            // 守棺苦行王居中隆重登场：前 10 秒纯粹 1v1 读招，之后仅极低频率补充火笼/血墓剑骸提供补给
+            SpawnTelegraphedEnemy("brute_boss", new Vector2(_roomWidth * 0.68f, 232f), new Color("#f2c97d"), asElite: false);
             _tracks.Add(new ActiveTrack
             {
                 EnemyId = "zombie_melee",
-                StartTime = 6.5f, EndTime = 30.0f,
-                Interval = 11.0f, IntervalDecay = 0f, MinInterval = 11.0f,
-                MinCount = 2, MaxCount = 2, ClusterRadius = 75f, NextSpawnAt = 6.5f
+                StartTime = 12.0f, EndTime = 54.0f,
+                Interval = 15.0f, IntervalDecay = 0f, MinInterval = 15.0f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 68f, NextSpawnAt = 12.0f
             });
             _tracks.Add(new ActiveTrack
             {
-                EnemyId = "skeleton_ranged",
-                StartTime = 14.0f, EndTime = 26.0f,
-                Interval = 12.5f, IntervalDecay = 0f, MinInterval = 12.5f,
-                MinCount = 1, MaxCount = 1, ClusterRadius = 60f, NextSpawnAt = 14.0f
+                EnemyId = "cinder_cage",
+                StartTime = 20.0f, EndTime = 52.0f,
+                Interval = 17.0f, IntervalDecay = 0f, MinInterval = 17.0f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 68f, NextSpawnAt = 20.0f
             });
 
-            EmitSignal(SignalName.BannerMessage, "【Act I 关底】熔炉屠夫降临！", 2.8f);
+            EmitSignal(SignalName.BannerMessage, "【Act I 关底】守棺苦行王降临！", 2.8f);
         }
         else if (CurrentRoom.Type == RoomType.Descent)
         {
@@ -626,6 +680,27 @@ public partial class DungeonSessionController : Node2D
                 Interval = 5.8f, IntervalDecay = 0.2f, MinInterval = 4.0f,
                 MinCount = 1, MaxCount = 2, ClusterRadius = 95f, NextSpawnAt = 6.8f
             });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "cinder_cage",
+                StartTime = 2.0f, EndTime = 14.0f + CurrentSubFloor * 1.2f,
+                Interval = 6.2f, IntervalDecay = 0.18f, MinInterval = 4.2f,
+                MinCount = 1, MaxCount = CurrentSubFloor >= 4 ? 2 : 1, ClusterRadius = 68f, NextSpawnAt = 2.0f
+            });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "bell_penitent",
+                StartTime = 4.2f, EndTime = 14.0f + CurrentSubFloor * 1.2f,
+                Interval = 9.2f, IntervalDecay = 0.20f, MinInterval = 6.6f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 64f, NextSpawnAt = 4.2f
+            });
+            _tracks.Add(new ActiveTrack
+            {
+                EnemyId = "flayer_seraph",
+                StartTime = 5.0f, EndTime = 14.0f + CurrentSubFloor * 1.2f,
+                Interval = 9.0f, IntervalDecay = 0.20f, MinInterval = 6.2f,
+                MinCount = 1, MaxCount = 1, ClusterRadius = 118f, NextSpawnAt = 5.0f
+            });
 
             EmitSignal(SignalName.BannerMessage, "猩红死斗！狂化精英小队来袭！", 2.2f);
         }
@@ -636,7 +711,7 @@ public partial class DungeonSessionController : Node2D
             _tideTimerLabel.Visible = false;
             int col = CurrentMapNode?.Column ?? 0;
             int tier = CurrentSubFloor + (col >= 5 ? 1 : 0);
-            _maxConcurrentEnemies = col == 0 ? 5 : Math.Clamp(5 + tier, 6, 10);
+            _maxConcurrentEnemies = col == 0 ? 6 : Math.Clamp(5 + tier, 6, 10);
             _tokenPool.Configure(maxMelee: 2, maxRanged: 2, meleeStagger: 0.30f, rangedStagger: 0.45f);
 
             float endT = col == 0 ? 4.4f : (7.0f + col * 0.85f);
@@ -668,6 +743,57 @@ public partial class DungeonSessionController : Node2D
                     StartTime = 3.4f, EndTime = endT,
                     Interval = MathF.Max(4.0f, 6.5f - CurrentSubFloor * 0.35f), IntervalDecay = 0.22f, MinInterval = 3.6f,
                     MinCount = 1, MaxCount = tier >= 5 ? 2 : 1, ClusterRadius = 100f, NextSpawnAt = 3.4f
+                });
+            }
+
+            if (col == 0)
+            {
+                // 开局第一间普通房：血墓剑骸 + 三只新怪全部提前登场，进本 10 秒内即可体验三套新机制
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "cinder_cage",
+                    StartTime = 0.75f, EndTime = endT,
+                    Interval = 4.4f, IntervalDecay = 0.18f, MinInterval = 2.8f,
+                    MinCount = 1, MaxCount = 2, ClusterRadius = 68f, NextSpawnAt = 0.75f
+                });
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "bell_penitent",
+                    StartTime = 1.35f, EndTime = endT,
+                    Interval = 6.8f, IntervalDecay = 0.20f, MinInterval = 4.8f,
+                    MinCount = 1, MaxCount = 1, ClusterRadius = 64f, NextSpawnAt = 1.35f
+                });
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "flayer_seraph",
+                    StartTime = 1.95f, EndTime = endT,
+                    Interval = 6.6f, IntervalDecay = 0.20f, MinInterval = 4.6f,
+                    MinCount = 1, MaxCount = 1, ClusterRadius = 118f, NextSpawnAt = 1.95f
+                });
+            }
+            else
+            {
+                // 后续普通房持续混编：四足火笼、吊钟守卫、中距鞭魔随层数递进增强存在感
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "cinder_cage",
+                    StartTime = 1.0f, EndTime = endT,
+                    Interval = MathF.Max(4.2f, 6.8f - CurrentSubFloor * 0.30f), IntervalDecay = 0.22f, MinInterval = 3.4f,
+                    MinCount = 1, MaxCount = tier >= 4 ? 2 : 1, ClusterRadius = 68f, NextSpawnAt = 1.0f
+                });
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "bell_penitent",
+                    StartTime = 2.4f, EndTime = endT,
+                    Interval = MathF.Max(6.2f, 9.4f - CurrentSubFloor * 0.28f), IntervalDecay = 0.20f, MinInterval = 5.4f,
+                    MinCount = 1, MaxCount = 1, ClusterRadius = 64f, NextSpawnAt = 2.4f
+                });
+                _tracks.Add(new ActiveTrack
+                {
+                    EnemyId = "flayer_seraph",
+                    StartTime = 3.0f, EndTime = endT,
+                    Interval = MathF.Max(5.8f, 8.8f - CurrentSubFloor * 0.28f), IntervalDecay = 0.20f, MinInterval = 5.0f,
+                    MinCount = 1, MaxCount = 1, ClusterRadius = 118f, NextSpawnAt = 3.0f
                 });
             }
 
@@ -752,9 +878,15 @@ public partial class DungeonSessionController : Node2D
         Vector2 anchor = PickSafeSpawnPoint(110f);
         Color col = asElite
             ? new Color("#ff1e42")
-            : (enemyId == "hell_hound"
-                ? new Color("#ff7e29")
-                : (enemyId == "skeleton_ranged" ? new Color("#c084fc") : new Color("#ff3b5c")));
+            : enemyId switch
+            {
+                "hell_hound" => new Color("#ff7e29"),
+                "skeleton_ranged" => new Color("#c084fc"),
+                "bell_penitent" => new Color("#d49a45"),
+                "cinder_cage" => new Color("#ff5e2b"),
+                "flayer_seraph" => new Color("#e83868"),
+                _ => new Color("#ff3b5c")
+            };
 
         for (int i = 0; i < count; i++)
         {
@@ -805,8 +937,8 @@ public partial class DungeonSessionController : Node2D
 
         if (data.IsBoss)
         {
-            // 1-5 关底熔炉屠夫：基础 80 HP × 1.875 = 150 HP（75 HP 触发二阶段熔炉过载 + 冲锋火球！），普攻 1 / 冲锋 2
-            hpMult = 1.875f;
+            // Act I 关底守棺苦行王：基础 110 HP × 1.65 = 182 HP（91 HP 触发 50% 锁血爆甲转阶段）
+            hpMult = 1.65f;
             dmgMult = 1.0f;
         }
         else
@@ -818,6 +950,7 @@ public partial class DungeonSessionController : Node2D
         }
 
         var enemy = new EnemyController { GlobalPosition = pos };
+        enemy.Camera = Camera;
         enemy.MinWalkY = WalkMinY;
         enemy.MaxWalkY = WalkMaxY;
         enemy.TokenPool = _tokenPool;
@@ -845,6 +978,55 @@ public partial class DungeonSessionController : Node2D
         Floor.TotalKills++;
         TotalRunKills++;
         Relics?.OnEnemyKilled(enemy, Player);
+        if (enemy.Data != null && enemy.Data.AiType == EnemyAiType.CoffinKingBoss
+            && CurrentRoom != null && CurrentRoom.Type == RoomType.Boss && !_bossVictoryPending)
+        {
+            BeginBossVictorySequence();
+        }
+    }
+
+    private void BeginBossVictorySequence()
+    {
+        if (_bossVictoryPending) return;
+        _bossVictoryPending = true;
+        _bossVictoryDelayTimer = 2.75f;
+        _inCombat = false;
+        _isTimedRoom = false;
+        _tideTimerLabel.Visible = false;
+        _tracks.Clear();
+        _tokenPool.Reset();
+
+        foreach (Node child in WorldEntities.GetChildren())
+        {
+            if (child is EnemyController enemy && !enemy.IsDead)
+                enemy.ForceVanishInEmbers();
+            else if (child is Projectile projectile && !projectile.FromPlayer)
+                projectile.QueueFree();
+        }
+        _aliveEnemies = 0;
+        _pendingTelegraphs = 0;
+        EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
+        Player?.SetCombatInputEnabled(false);
+    }
+
+    private void CompleteBossVictorySequence()
+    {
+        _bossVictoryPending = false;
+        _bossVictoryDelayTimer = -1f;
+        if (_runFinished) return;
+        _runFinished = true;
+        if (CurrentRoom != null)
+            CurrentRoom.Cleared = true;
+        Floor.ClearedCombatRooms++;
+        Relics?.OnRoomCleared();
+        EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
+        EmitSignal(SignalName.StarMapReadyChanged, false);
+        Player?.SetCombatInputEnabled(false);
+        AudioManager.Instance?.PlaySfx("stage_clear", 0f, -4f);
+        int bonus = 25;
+        GameManager.Instance?.CompleteStage(1, RunCoins, victory: true);
+        EmitSignal(SignalName.BannerMessage, "守棺苦行王伏诛！Act I 万魔殿全破！", 3.4f);
+        EmitSignal(SignalName.RunEnded, true, RunCoins, bonus);
     }
 
     private void FinishTimedBloodTide()
@@ -890,15 +1072,8 @@ public partial class DungeonSessionController : Node2D
 
         if (CurrentRoom.Type == RoomType.Boss)
         {
-            _runFinished = true;
-            EmitSignal(SignalName.BossEncounterChanged, (EnemyController)null);
-            EmitSignal(SignalName.StarMapReadyChanged, false);
-            Player?.SetCombatInputEnabled(false);
-            AudioManager.Instance?.PlaySfx("stage_clear", 0f, -4f);
-            int bonus = 25;
-            GameManager.Instance?.CompleteStage(1, RunCoins, victory: true);
-            EmitSignal(SignalName.BannerMessage, "熔炉屠夫伏诛！Act I 万魔殿全破！", 3.4f);
-            EmitSignal(SignalName.RunEnded, true, RunCoins, bonus);
+            if (!_bossVictoryPending)
+                BeginBossVictorySequence();
             return;
         }
 
@@ -1577,6 +1752,13 @@ public partial class DungeonSessionController : Node2D
             return;
 
         float dt = (float)delta;
+        if (_bossVictoryPending)
+        {
+            _bossVictoryDelayTimer -= dt;
+            if (_bossVictoryDelayTimer <= 0f)
+                CompleteBossVictorySequence();
+            return;
+        }
         if (_doorGraceTimer > 0f)
             _doorGraceTimer = MathF.Max(0f, _doorGraceTimer - dt);
 

@@ -14,7 +14,7 @@ public partial class MainController : Node
     public override void _Ready()
     {
         GameManager.Instance.RequestStartStage += OnStartStage;
-        GameManager.Instance.RequestStartDungeonRun += OnStartDungeonRun;
+        GameManager.Instance.RequestStartDungeonRun += OnRequestStartDungeonRun;
         GameManager.Instance.RequestReturnHub += ShowHub;
 
         foreach (string arg in OS.GetCmdlineUserArgs())
@@ -22,6 +22,11 @@ public partial class MainController : Node
             if (arg == "--dungeon")
             {
                 OnStartDungeonRun();
+                return;
+            }
+            if (arg == "--boss")
+            {
+                OnStartDungeonRun(startAtBoss: true);
                 return;
             }
             if (arg.StartsWith("--stage=") && int.TryParse(arg.Substring(8), out int stageNum))
@@ -39,7 +44,7 @@ public partial class MainController : Node
         if (GameManager.Instance != null)
         {
             GameManager.Instance.RequestStartStage -= OnStartStage;
-            GameManager.Instance.RequestStartDungeonRun -= OnStartDungeonRun;
+            GameManager.Instance.RequestStartDungeonRun -= OnRequestStartDungeonRun;
             GameManager.Instance.RequestReturnHub -= ShowHub;
         }
     }
@@ -92,7 +97,9 @@ public partial class MainController : Node
         _activeView = layer;
     }
 
-    private void OnStartDungeonRun()
+    private void OnRequestStartDungeonRun() => OnStartDungeonRun();
+
+    private void OnStartDungeonRun(bool startAtBoss = false)
     {
         ClearActiveView();
         AudioManager.Instance?.StopBgm(0.45f);
@@ -103,7 +110,7 @@ public partial class MainController : Node
 
         var dungeon = new DungeonSessionController { Name = "DungeonSessionController" };
         container.AddChild(dungeon);
-        dungeon.StartNewRun();
+        dungeon.StartNewRun(startAtBoss: startAtBoss);
 
         var hud = new CombatHud { Name = "CombatHud" };
         container.AddChild(hud);

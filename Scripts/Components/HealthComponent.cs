@@ -32,13 +32,15 @@ public partial class HealthComponent : Node
             _invincibleTimer = MathF.Max(0f, _invincibleTimer - (float)delta);
     }
 
-    public bool TakeDamage(int amount, Vector2 knockback)
+    public bool TakeDamage(int amount, Vector2 knockback, float? invulnOverride = null)
     {
         if (IsDead || IsInvincible || amount <= 0)
             return false;
 
         CurrentHp = Math.Max(0, CurrentHp - amount);
-        if (InvincibleDuration > 0f)
+        if (invulnOverride.HasValue)
+            _invincibleTimer = MathF.Max(0f, invulnOverride.Value);
+        else if (InvincibleDuration > 0f)
             _invincibleTimer = InvincibleDuration;
 
         EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
@@ -48,6 +50,18 @@ public partial class HealthComponent : Node
             EmitSignal(SignalName.Died);
 
         return true;
+    }
+
+    /// <summary>
+    /// 将当前生命抬升到至少 minHp（仅用于 Boss 阶段锁血保护，不改变最大生命）。
+    /// </summary>
+    public void ClampCurrentHpToAtLeast(int minHp)
+    {
+        if (IsDead) return;
+        int clamped = Math.Clamp(minHp, 1, MaxHp);
+        if (CurrentHp >= clamped) return;
+        CurrentHp = clamped;
+        EmitSignal(SignalName.HealthChanged, CurrentHp, MaxHp);
     }
 
     public int Heal(int amount)

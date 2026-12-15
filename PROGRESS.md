@@ -1,7 +1,7 @@
 # EmberDown 开发进度、架构约定与未来规划总档案
 
-> 最后更新：2026-12-14 22:45（**`v0.1.5` 小版本已推送 GitHub** · 全量 `--import` 并 `0 警告 0 错误` 编译通过，实机 `errors: []`）· 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素滤镜 + `physics_interpolation=true` 原生高刷平滑移动，默认窗口 `1280×720`，`F11` 全屏）
-> 项目路径：`d:\Godot\GodotProject\EmberDown` · GitHub：https://github.com/ignite661/EmberDown · 姐妹协作：星喵（架构/主程/管线）+ 夕娜（音频/协同实现）
+> 最后更新：2026-12-16 00:20（已打包推送小版本 **`v0.1.6`** 至 GitHub `main` + Tag `v0.1.6` · 全量 `--import` 并 `0 警告 0 错误` 编译通过，`NotoSerifSC-UI.ttf` 已刷新至 1,623 字 / 678.0 KB，实机 Vulkan `--boss` / `--dungeon` 均 `0 ERROR / 0 WARNING / 0 LEAK`）· 引擎：Godot 4.5.1 (.NET / C#, `net8.0`) · 分辨率：`640×360` 逻辑画布（`canvas_items` 缩放 + `Nearest` 硬像素滤镜 + `physics_interpolation=true` 原生高刷平滑移动，默认窗口 `1280×720`，`F11` 全屏）
+> 项目路径：`d:\Godot\GodotProject\EmberDown` · GitHub：https://github.com/ignite661/EmberDown · 姐妹协作：星喵（架构/主程/美术工坊）+ 夕娜（`http://127.0.0.1:3080/` `GodotProject` 并行执行子代理 / 音频）
 
 ---
 
@@ -47,7 +47,7 @@
 | **72×36 军械图鉴与角色徽章图标** | 100% | `Assets/Sprites/UI/{icon_knife,icon_pistol,icon_m4a1,icon_hero_avatar,icon_char_swordsman,icon_char_locked,icon_char_swordsman_w1~3}.png`（工具 `Tools/build_weapon_art.py` & `Tools/build_char_select_icons.py`） |
 | **Act I 血月墓道 & 2.5D 玄武庭院环境** | 100% | `Scripts/Combat/CemeteryEnvironment.cs` + `Tools/build_cemetery_road.py` + `Assets/Sprites/Environment/Cemetery/`：Godot 4.5 `Parallax2D` 3 层视差、**Style B1 精雕玄武大石板**（`512×232` 零竖向穿帮 + `road_25d_normal.png` 像素法线联动 4 盏摇曳 `PointLight2D` 火盆实时凹凸打光 + 房间种子随机贴花 `floor_decal_0..3.png`）、重绘哥特矮石墙/铁围栏/32-bit 砌石左右侧壁 `side_wall_tile.png` /双层玄武石火盆基座 `brazier_stand.png`（承接 `brazier_flame.res` 原生三脚铁火盆）、纵向 `212px` 宽庭院 + `54px` 加高北拱门 |
 | **横向尖塔命运星图、破土大门与神谕圣堂（`v0.1.5` · 破土大门圆满收官！）** | 95% | `Scripts/Dungeon/{DungeonTypes,ActMapGraph,ActMapGenerator,DungeonSessionController,RoomDoor,SpawnTelegraph}.cs` + `Scripts/UI/{ActStarMapUi,DungeonChoiceModal,CombatHud}.cs` + `Tools/{build_starmap_parchment_v3,build_starmap_audio,build_gothic_gates}.py` + `Assets/Sprites/UI/StarMap/*` + `Assets/Sprites/Environment/Gates/*`：11 列横向非交叉分叉羊皮古卷星图（二阶弹簧微交互 + 立体朱砂火漆印章 + 纸面右键手绘路线 + 上下游聚焦隔离 + 6.5 FPS 沸腾引导圈）；**9 座房型专属色彩 32-bit 法线哥特破土大门（四拍震屏破土 + 实时 `PointLight2D` 泼光 + 原生 1× 实体彩绘 3 帧门扉幻象）已正式定版！** |
-| **32-bit 敌人美术与动画（★ 明日重点替换重绘！）** | 待换血 | `Scripts/Enemy/EnemyController.cs` + `Assets/Sprites/Enemies/`（8 张早期 32-bit 精灵表，工具 `Tools/build_enemies_cc0.py` & `Tools/build_brute_boss.py`）：当前含焦炭骸骨 (`zombie_melee`)、灰烬提灯灵 (`skeleton_ranged`)、地狱冥犬 (`hell_hound`)、熔炉屠夫 (`brute_boss`) 与余烬魂爆死亡 (`enemy_death_5f`)；**王明确反馈现有初版怪物美术已不太契合升级后的暗黑哥特画风，已列为明日新窗口首要重制任务！** |
+| **32-bit 敌人美术、完整 6 态状态机与 Act I 完整阵容 + 关底双形态 Boss「守棺苦行王」** | 100% | `Scripts/Enemy/{EnemyController,BossChestBeam,BossCoffinTurret}.cs` + `Scripts/Data/{EnemyData,GameCatalog}.cs` + `Tools/{enemy_art_lib,build_enemies_creativekind,build_enemy_blood_skeleton,build_enemy_bell_penitent,build_enemy_cinder_cage,build_enemy_flayer_seraph,build_boss_coffin_king_sheets,build_monster_bestiary_gifs}.py` + `Assets/Sprites/Enemies/`: 根治太空步/倒走，Act I 6 种小怪全部 5 态满配实装；**关底首领全量重塑为「守棺苦行王」（Nano Banana 3 × 32-bit 锚点锁定母版 + 16 张 0 裁边精灵表 + 6 技能双形态 + 50% 锁血爆甲 + 独立悬浮十字青铜棺炮台 + X 轴 `0.22s` 灼烧帧伤胸炮 + JOJO 西撒同款天降挤爆血肉永眠墓碑 + `-- --boss` 一键直达试玩！）** |
 | **20 通道真枪音频、暴击与场景化星辰声景** | 95% | `Scripts/Utils/SfxFactory.cs` + `Scripts/Autoloads/AudioManager.cs` + `Assets/Audio/Sfx/`（42 条 16-bit 44.1kHz PCM WAV）：夕娜精制 USP-S/M4A1/M9/爆头 Dink/暴击/换弹/翻滚 + **新增 Act I 命运星图 10 条场景化音色**（暗黑弗里吉亚小调星辰钟磬 3 变体按列移调、精英血弦震颤、神谕圣堂古钟、展卷/收卷/落印、无缝循环深渊风鸣哀嚎声景、大门破土轰鸣，**获王高度好评！**） |
 | **打击感与离线烘焙 VFX** | 95% | `Scripts/Combat/{StageCamera,Projectile,FloatingText}.cs` + `Assets/Sprites/VFX/{knife_slash_fx,melee_crit_fx}.res`：M9 刀暴击 **50ms 卡肉 + 白金放大刀光 + 28 帧白金星芒冲击环 + 定向猛震 + 怪物压扁 + 1.55× 超级击飞擦地尘烟 + 11 颗重力血珠火星 + 弹性大字 `斩 XX!`**；USP-S/M4A1 开枪**旋转抛壳弹跳彩蛋** + 枪械爆头触发**鎏金十字星芒与 6 颗放射火星环** |
 | **Windows 导出管线** | 100% | `export_presets.cfg`（Windows x86_64 Release，内嵌 `.pck` + 自包含 `.NET 8` 运行时，零依赖解压即玩）；全项目严格走 Godot 虚拟文件系统加载 |
@@ -296,18 +296,49 @@
     - **血月 (`BloodTide`)** 苍白实心弯月+鲜红血泪+焦黑鬼手 / **宝箱 (`Treasure`)** 深红木鎏金箍+白羽翼 / **奇遇 (`Event`)** 月白哭脸×曜黑金笑双面假面+古金问号 / **Boss (`Boss`)** 焦黑熔炉铁盔+熔金尖冠+三道黑铁炉栅喷火！
   - 全部 9 座门均已由 [build_gothic_gates.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_gothic_gates.py) 统一产出原生 `1×` 彩绘 3 帧精灵表，实机 Vulkan 三组全 9 门同屏校验（`Campfire/Elite/Oracle`、`Combat/Shop/BloodTide`、`Treasure/Event/Boss`）全部清晰扎实、零错误！
 
-### 5.7 明日新窗口开局精准待办（2026-12-15 必读交接！）
-1. **【明日核心优先级 ①】详细规划刷怪规则与地图密度/节奏平衡**（`ActMapGenerator.cs` + `DungeonSessionController.cs`）：
-   - 细化单幕总列数、地图节点密度与前/中/后三段发育-喘息-博弈结构（前段稳健发育配比、中期必经圣棺与三圣印、后段神谕圣堂与刺激双精英门权重 + 防坐牢保底）；
-   - 同步规划单房刷怪轨道密度、波次节奏、血月/精英/普通房区分度与金币/数值成长曲线。
-2. **【明日核心优先级 ②】怪物美术全面替换与风格统一重制**（`Assets/Sprites/Enemies/` + `Scripts/Enemy/EnemyController.cs`）：
-   - **现状痛点**：王明确反馈现有初版怪物美术（`zombie_melee` / `skeleton_ranged` / `hell_hound` / `brute_boss`）已不太契合升级定型的 32-bit 暗黑哥特画风（Style B1 法线石板 + 精雕哥特大门 + Ash v3.1）；
-   - **美术铁律复用**：严格保持与自机 Ash（`0.62` 比例定标）和破土大门 100% 同频的 **原生 1× 32-bit 实体上色 + 铁胆黑墨收边 + 高辨识剪影**（拒绝 mixel 贴纸感与廉价素材拼凑），明日先和王对齐新怪物阵容/风格再动工。
-3. **【顺手抛光小项】**：星图字体斟酌、右键画线宽墨晕圆点平滑化、`StageCamera.cs` 把 `ProcessCallback = Physics` 移入构造函数消除唯一启动黄字。
-4. **【后续主线队列】**：
-   - 核心玩法「爽感钩子」（5.3 节 4 大战斗痛点）与房间地形互动（掩体/炸药火盆）；
-   - 选人立绘换血（待合适手绘 LoRA，严格沿用 5.4 节避坑配方）；
-   - Phase 2「剑士」实机可玩化 + 后期收口池（`M4ExplosiveMag` 平衡、合成器 `title_bgm`、Act II/III）。
+### 5.7 2026-12-15~16 深夜重磅战果与明日新窗口接续总账（已推送 GitHub 小版本 **`v0.1.6`**！）
+
+> **当前工程健康度**：`Assets/Sprites/Enemies/` 累计新增 **46 张** 32-bit 精灵表（6 只满配小怪 30 张 + 守棺苦行王/浮游炮/西撒墓碑 16 张）+ `Assets/Fonts/NotoSerifSC-UI.ttf` 刷新至 **1,623 字（678.0 KB）** + 全量 `--import` 完成 + `dotnet build` **`0 警告 0 错误`** + 实机 Vulkan `--boss` / `--dungeon` 均 **`0 ERROR / 0 WARNING / 0 LEAK`**（`StageCamera.cs` 唯一历史启动黄字已消除！）。
+
+#### ① 彻底根治怪物「太空步 / 倒着走」与「果冻歪头动效」
+- [EnemyController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/EnemyController.cs) 重构为标准 6 态动画状态机（`Idle / Move / Telegraph / Charge / Attack / Hurt` + 独立不阻塞结算的 `AnimatedSprite2D` 专属死亡演出）：
+  - **太空步根治铁律**：移动/绕侧翼/远程后撤时朝向严格绑定剥离击退后的**真实水平位移速度**（带 `0.14s` 防鬼畜转向滞回），仅在站稳待机、冲锋前摇或攻击锁定瞬间面向玩家；静止/撞墙/受击退时自动切回 `Idle` / `Hurt` 杜绝脚底打滑空转；
+  - 彻底清除转身果冻挤扁、破土压扁拉长与走路像素歪头旋转；
+  - 修复 `StageCamera.cs`（把 `ProcessCallback = Physics` 移入构造函数），消除历史唯一启动黄字。
+
+#### ② 跑通「星喵 × 夕娜」双线程真·并行协作工作流
+- 通过项目内文件锁协作板 [COOP_BOARD.md](file:///d:/Godot/GodotProject/EmberDown/COOP_BOARD.md) + 内置浏览器直连 `http://127.0.0.1:3080/`（夕燃 Harness）的 `GodotProject` 专属协作会话 **`协作升级血墓剑骸五态配置`**，星喵负责架构契约与 1× 原生美术工坊，夕娜作为并行执行子代理负责 C# 状态机/AI 机制/地牢刷怪池/图鉴脚本接线，已丝滑完成 Round 1 & Round 2 双轮并行零冲突合流（现阶段暂不处理新音效，先专注主体）。
+
+#### ③ Act I 6 只满配 5 态怪物全线实装（★ 获王实机「Demo 满分」认证！）
+1. **CreativeKind 血月余烬双标杆**（原始备份于 `d:\Godot\GodotProject\Assets\CreativeKind\`，管线 [build_enemies_creativekind.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_enemies_creativekind.py)）：
+   - **`skeleton_ranged` 灰烬死灵**（`112×116`, `0.85×`）：`necro_{idle8,move8,attack13(F8星芒发弹),hurt5,death9(化灰)}.png`；
+   - **`hell_hound` 血月狂战魔**（`84×80`, `1.25×`）：全套重绘为血月猩红/炽金火焰剑锋 + 冷锻铁甲，`nightborne_{idle9,run6,attack12(F9巨幅Smear重斩),hurt5,death23(F12黑洞爆裂)}.png`。
+2. **自研统一暗黑哥特工坊内核** [Tools/enemy_art_lib.py](file:///d:/Godot/GodotProject/EmberDown/Tools/enemy_art_lib.py)（《血月哥特主色板》+ 立体受光肢体 + 巨幅硬边 Smear + 噪点像素余烬化灰溶解 + Mixamo 2D 步态曲线）产出 **4 只全原创 5 态怪物**并接入 Act I 地牢实战（[DungeonSessionController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonSessionController.cs)）：
+   - **`zombie_melee` 血墓剑骸**（`96×84`, `0.88×`, 王评 9 分标杆 · [build_enemy_blood_skeleton.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_enemy_blood_skeleton.py)）：锋利双角铁盔+苍白颌骨+Mixamo 阔步持剑+F7 巨幅 Smear 重劈+裂甲化灰；
+   - **`bell_penitent` 吊钟苦刑徒**（`112×96`, `0.86×` · [build_enemy_bell_penitent.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_enemy_bell_penitent.py)）：无头巨铁裂纹古钟+熔铁撞槌；**正面普通子弹免伤格挡（`铛!`）**，逼玩家翻滚绕背或 M9 快刀/暴击敲出 **`2.4s` 破钟硬直（`破钟!` 全伤 `+1`）**，F8 巨钟砸地声波 2 伤，死亡裂钟翻倒血魂化灰；
+   - **`cinder_cage` 衔火殉道笼**（`96×88`, `0.92×` · [build_enemy_cinder_cage.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_enemy_cinder_cage.py)）：四足高拱蛛节铁骨刑具+笼内痛苦火心+3 只探缝枯手；脆皮 `5 HP` 高速蛛奔，**死亡 F5 铁笼撑爆触发 `78×48px` `6` 伤 AOE 连锁殉爆**炸飞周围小怪（可连环引爆清屏！）；
+   - **`flayer_seraph` 千眼裂骸鞭魔**（`208×96` 对称宽画布零偏移, `0.86×` · [build_enemy_flayer_seraph.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_enemy_flayer_seraph.py)）：浮空骨刺脊柱+6 根外翻苍骨肋翼+胸口血瞳+无面垂颅断圣环；中距拉扯，F7 甩出跨屏 `95px` 窄 Y 轴双绞血焰骨鞭抽击。
+3. **动态图鉴工坊**：[build_monster_bestiary_gifs.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_monster_bestiary_gifs.py) 已产出全员 8 角色玄武石板 37 张无花屏 128 色 GIF（Artifact `monster_bestiary.md`）。
+
+#### ④ Round 3 战果：Act I 关底首领「守棺苦行王」双形态初版全实装（★ 含王实机试玩反馈与明日接续重点！）
+- **终极美学概念定案（道具叙事完全闭环！）**：
+  - 彻底推倒旧版菜刀 `raw_brute_boss.jpg`；改用 **32-bit 实机画风锚点图 (`style_anchor_32bit.png`) × 网页版 Nano Banana 3** 锁定四件套 32-bit 母版（原始母版归档在本地未上传的 `Tools/raw_cache/boss_coffin_king_masters/final_locked/`）：
+    - **一体化道具闭环**：**十字架本身就是那口氧化绿锈青铜棺材**（P1 手持拖砸兵器 → 50% 爆甲升空化作独立悬浮十字炮台 → 0 HP 垂直天降挤爆血肉、永久歪斜矗立战场化作永眠墓碑！），同一顶黑铁锯齿王冠面盔（P1 完好 → P2 崩碎半面 → 墓碑脚下熄灭）。
+- **已落地全部文件（星喵 × 夕娜 Round 3 并行零冲突合流）**：
+  - **16 张 0 裁边精灵表**：[Tools/build_boss_coffin_king_sheets.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_boss_coffin_king_sheets.py) 产出 `coffin_king_p1_{idle8,walk8,cleave12,slam12,charge4,break10}.png`、`coffin_king_p2_{idle8,move8,lash12,beam_charge8,beam_fire6,collapse6}.png`（对称 `224×168`，脚底 `y=148`）与 `coffin_turret_{idle6,charge6,fire6,tomb_slam8}.png`（`128×144`，接地 `y=128`）；
+  - **双形态 6 技能与独立系统**：[Scripts/Enemy/EnemyController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/EnemyController.cs)（`182 HP`、`91 HP` 锁血不可跳过 1.0s 爆甲）、[Scripts/Enemy/BossChestBeam.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/BossChestBeam.cs)（1.15s 蓄能预警走廊 → 1.15s 四层像素激光 X 轴 `0.22s` 灼烧帧伤，联动 `PlayerController.ReceiveBeamTick` 与 `HealthComponent.TakeDamage(..., invulnOverride)`）、[Scripts/Enemy/BossCoffinTurret.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Enemy/BossCoffinTurret.cs)（独立悬浮十字天罚炮台 + JOJO 西撒式天降砸爆血肉立碑导演）、[Scripts/Main/MainController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Main/MainController.cs) & [DungeonSessionController.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/Dungeon/DungeonSessionController.cs)（新增 **`-- --boss` 1 秒直进 Boss 房调试参数** + Boss 死后清空杂兵弹幕并延迟 `2.75s` 播完西撒墓碑再弹结算）、[CombatHud.cs](file:///d:/Godot/GodotProject/EmberDown/Scripts/UI/CombatHud.cs)（双形态血条名）、[Tools/build_monster_bestiary_gifs.py](file:///d:/Godot/GodotProject/EmberDown/Tools/build_monster_bestiary_gifs.py)（45 张全员动态 GIF）。
+- **★ 王 2026-12-16 00:06 实机 1 分 18 秒试玩核心评价（明日新窗口必读！）**：
+  - **👍 做得很好的地方**：最后的 **JOJO 西撒式天降圣棺砸死并永久立碑** 演出很赞；6 只常规/奇异小怪的实机体感已达 Demo 满分；整套框架与双形态代码、X 轴帧伤系统、浮游炮、西撒终结状态机均 100% 稳定零报错。
+  - **🔧 暴露的核心痛点（美术与 P2 表现）**：
+    1. **走路动画僵硬搞笑 / 像平移**：目前 Boss 的 16 张表是从单张静态定妆图分件微晃生成，**P1 双腿没有真正交替迈步**，走起来仍像旧版切菜熔炉屠夫一样搞笑；**P2 像「经费不足在平移」**。
+    2. **P2 演出与招式密度偏少**：当前 P2 本体仅有触须二连扫 + 6.8s CD 胸炮，中间长时间干瘪平移，浮游十字棺也仅单点落圈。
+
+#### ⑤ 明日新窗口精准接续队列
+1. **【首要接续】Boss 美术帧动画替换 / P2 经费大扩容（两条路选其一或结合！）**：
+   - **路线 A（王明日自找优质 32-bit 暗黑像素 Boss 动画素材包）**：优先找自带原生逐帧 **Walk（真实迈步）/ Attack / Cast / Death** 的高质量暗黑哥特或克系 Boss 精灵表（类似 CreativeKind `NightBorne` / `Necromancer` 同级画质），直接套用咱们已写完的双形态状态机 + 血月余烬重着色管线 + 西撒墓碑终结演出，10 分钟即可彻底治愈切片平移感！
+   - **路线 B（深化现版「守棺苦行王」机制与表现）**：P2 彻底干掉长距离平移改为 **「血渊潜地 · 裂地破土突袭」** + 新增 **「裂地骨刺触须连刺波」** + **全屏血月暗角压阵 X 轴胸炮大招** + **浮游十字棺三连追击天罚 & 十字四向圣焰波**；P1 补真实双腿迈步（或用网页版 Nano Banana 3 补 3~4 张真换姿势关键帧）。
+2. **【其次高优】Act I 命运星图密度、刷怪波次配比与数值节奏细化**（结合已成型的 6 种特性小怪 + 关底 Boss，设计「火笼+剑骸」爆破组合与「吊钟+鞭魔」前后压制波次）。
+3. **【后续主线队列】**：新怪物与 Boss 专属音效矩阵（夕娜后续补音，切记同步 `SfxFactory.KnownWavFiles`）、星图字体与右键墨带微抛光、选人立绘换血（5.4 节配方）、Phase 2「剑士」可玩化、`M4ExplosiveMag` 削弱平衡与合成器 `title_bgm`。
 
 ---
 

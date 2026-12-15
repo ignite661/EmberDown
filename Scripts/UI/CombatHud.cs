@@ -459,7 +459,7 @@ public partial class CombatHud : CanvasLayer
 
         _bossNameLabel = new Label
         {
-            Text = "熔炉屠夫",
+            Text = "守棺苦行王",
             Position = new Vector2(32, 6),
             Size = new Vector2(196, 16),
             MouseFilter = Control.MouseFilterEnum.Ignore
@@ -469,7 +469,7 @@ public partial class CombatHud : CanvasLayer
 
         _bossHpText = new Label
         {
-            Text = "150/150",
+            Text = "182/182",
             Position = new Vector2(228, 7),
             Size = new Vector2(60, 14),
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -546,8 +546,11 @@ public partial class CombatHud : CanvasLayer
         _bossHpText.Text = $"{cur}/{max}";
 
         bool p2 = _trackedBoss.IsBossPhaseTwo;
-        _bossNameLabel.Text = p2 ? "熔炉屠夫 · 熔炉过载" : "熔炉屠夫";
-        _bossNameLabel.AddThemeColorOverride("font_color", p2 ? new Color("#ff4757") : new Color("#f2a65a"));
+        string bossName = _trackedBoss.Data != null && !string.IsNullOrEmpty(_trackedBoss.Data.DisplayName)
+            ? _trackedBoss.Data.DisplayName
+            : "守棺苦行王";
+        _bossNameLabel.Text = p2 ? $"{bossName} · 破棺秽渊" : bossName;
+        _bossNameLabel.AddThemeColorOverride("font_color", p2 ? new Color("#ff3b5c") : new Color("#f2c97d"));
         _bossHpFill.Color = p2 ? new Color("#ff2e4c") : new Color("#cf3240");
     }
 

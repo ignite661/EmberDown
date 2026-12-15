@@ -19,9 +19,13 @@ public partial class StageCamera : Camera2D
     private ulong _hitstopEndUsec;
     private bool _inHitstop;
 
-    public override void _Ready()
+    public StageCamera()
     {
         ProcessCallback = Camera2DProcessCallback.Physics;
+    }
+
+    public override void _Ready()
+    {
         Enabled = true;
         GlobalPosition = new Vector2(MinX, FixedY);
     }
